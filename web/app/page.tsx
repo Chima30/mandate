@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { CreateMandateModal } from "./components/CreateMandateModal";
+import { InvoiceMandateSection } from "./components/InvoiceMandateSection";
 import {
   AnimatedBalance,
   ExpandableAddress,
@@ -1456,6 +1457,9 @@ export default function MandateHomePage() {
           )}
         </div>
       </section>
+
+      {/* 3b. Invoice-Bound Payment Mandate, Supplier-Change Delay & Mandate Passport Receipt */}
+      <InvoiceMandateSection />
 
       {/* 4. Treasury Cells Blueprint — Dark Control-Room Section (#0B0E14) */}
       <section ref={cellsSection.ref} className="bg-[#0B0E14] text-[#F4F0E6]">

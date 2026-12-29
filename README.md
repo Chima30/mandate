@@ -33,6 +33,10 @@ So if a fake invoice arrives with a changed address, the payment is blocked befo
 
 The point is not to stop every scam. The point is narrower and more practical: a fooled or compromised operator should not be able to divert company money outside rules the owner already approved.
 
+Mandate does not invent spending caps or whitelists. It packages them for supplier payouts on Stellar and binds the operator to an approved invoice, so a fooled or compromised operator cannot quietly change the address, inflate the amount, reuse the invoice, or spend from another treasury cell.
+
+**Other tools limit who can spend. Mandate limits what payment can exist.**
+
 ## A simple example
 
 A business approves one supplier wallet for weekly payments. The finance officer can pay that supplier up to a set amount each day.
@@ -117,7 +121,8 @@ npm run build:web             # Next.js production build
   - `Mock USDC (testnet)` SEP-41 token (7 decimals) for repeatable Testnet testing.
 - **TypeScript client & zero-key CLI demo (`/agent`):** Ephemeral keypair generation, Friendbot funding, contract instantiation, and full 6-step judge verification (`npm run demo`).
 - **Live proof web app (`/web`):**
-  - Homepage (`/`) with signed mandate instrument, forked settlement/block route, verified historical receipts, live verdict ledger, 9 attack scenes, optional Freighter owner wallet connection, and locked-by-default authenticated Owner Admin controls.
+  - Homepage (`/`) with signed mandate instrument, forked settlement/block route, verified historical receipts, live verdict ledger, 9 attack scenes, **Invoice-bound mandate** (6 scenes: approved invoice, changed address, duplicate invoice, inflated amount, new supplier pending delay, wrong cell + Mandate Passport receipt), optional Freighter owner wallet connection, and locked-by-default authenticated Owner Admin controls.
+  - **Honest enforcement boundary:** Recipient whitelist (`#3903`), per-payment cap (`#3901`), rolling 24h cap (`#3902`), transfer-only authority (`#3905`), expiry (`#3904` / `#3000`), and cross-cell isolation (`#3016`) are enforced **on-chain by Soroban**. Invoice commitment hash, single-use nonce replay lock, and the 30s demo supplier-change delay are enforced in the **server-side pre-execution mandate gate** for this hackathon build (Soroban contract extension planned).
   - Treasury Cells page (`/passport`) reading live `MandateRegistry::list_cells()` data, contract addresses, balances, and cross-cell isolation proof directly from Stellar Testnet.
   - Optional Procurement Agent using custom x402-style HTTP 402 endpoints with replay and duplicate-invoice protection.
 
@@ -169,6 +174,8 @@ Blocked attacks are **preflight/simulation diagnostics** stopped by Soroban `__c
   - Proves HMAC-signed owner session verification rejects tampered/expired tokens, unauthenticated owner mutation routes return `401 Unauthorized` (when `TEST_BASE_URL` is set), and payment-proof replay & duplicate invoice IDs are rejected.
 - **Settlement Verification Tests:** `node --test web/tests/settlement.test.mjs`
   - Proves simulation success alone never marks a payout `SETTLED` and hash truncation never mutates the 64-char explorer `href` or copied value.
+- **Invoice-Bound Mandate & Pending-Supplier Tests:** `node --test web/tests/invoice-mandate.test.mjs`
+  - Proves approved invoice passes, while changed supplier address, inflated amount, duplicate invoice replay, pending supplier under supplier-change delay, wrong treasury cell, and expired mandate are all blocked with clear error codes.
 - **Evidence Hash Audit:** `npm run test:evidence` (or `AUDIT_LIVE_URL=https://web-five-lovat-ppreq5pigu.vercel.app npm run test:evidence`)
   - Extracts every transaction hash from source, `README.md`, `SUBMISSION.md`, and live HTML, validates 64-char lowercase hex, rejects placeholder patterns, and verifies `HTTP 200` + `successful=true` on Horizon Testnet.
 - **Typecheck & Production Build:** `npm run typecheck && npm run build:web`
