@@ -24,6 +24,11 @@ import {
   useInViewOnce,
   type RouteState,
 } from "./components/MandateMotif";
+import {
+  HeaderOwnerWallet,
+  OwnerWalletInstrument,
+  useOwnerWallet,
+} from "./components/OwnerWallet";
 
 interface PolicyView {
   maxPerTx: string;
@@ -380,6 +385,7 @@ export default function MandateHomePage() {
   const [withdrawAmount, setWithdrawAmount] = useState("1.0");
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const ownerWallet = useOwnerWallet();
 
   // Scroll observers for disciplined reveal animations
   const cellsSection = useInViewOnce<HTMLElement>();
@@ -840,8 +846,8 @@ export default function MandateHomePage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-4">
-            <div className="hidden items-center gap-2 text-xs text-[#10131A]/75 sm:flex">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="hidden items-center gap-2 text-xs text-[#10131A]/75 md:flex">
               <span
                 className={`h-2 w-2 rounded-full ${
                   loading || busyId
@@ -858,6 +864,8 @@ export default function MandateHomePage() {
                 </span>
               ) : null}
             </div>
+
+            <HeaderOwnerWallet wallet={ownerWallet} />
 
             <div className="relative" ref={demoMenuRef}>
               <button
@@ -1699,11 +1707,17 @@ export default function MandateHomePage() {
         </p>
       </section>
 
-      {/* 8. Owner Admin — Collapsed at Bottom */}
+      {/* 8. Owner Admin — Collapsed at Bottom + Optional Owner Wallet Instrument */}
       <section className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-8 sm:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="text-sm font-medium text-[#10131A]">
-            {ownerSession.authenticated ? "Owner admin — unlocked" : "Owner admin — locked"}
+          <div>
+            <div className="text-sm font-medium text-[#10131A]">
+              {ownerSession.authenticated ? "Owner admin — unlocked" : "Owner admin — locked"}
+            </div>
+            <p className="mt-0.5 text-xs text-[#10131A]/65">
+              Demo payouts above work without a wallet. Unlock server controls or connect Freighter
+              below to sign your own treasury cell.
+            </p>
           </div>
           <div className="flex items-center gap-3">
             {ownerSession.authenticated ? (
@@ -1765,6 +1779,12 @@ export default function MandateHomePage() {
             )}
           </div>
         )}
+
+        <OwnerWalletInstrument
+          wallet={ownerWallet}
+          defaultSupplier={status?.merchantAddress || ""}
+          onCellDeployed={() => void fetchAll()}
+        />
 
         {ownerOpen && ownerSession.authenticated && (
           <div className="mt-5 space-y-5 border-t border-[#10131A]/15 pt-5">
