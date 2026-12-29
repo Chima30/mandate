@@ -1,4 +1,9 @@
 import path from "node:path";
+import {
+  evaluateSettlement,
+  isValidStellarTxHash,
+  type FinalSettlementDecision,
+} from "./settlement";
 import crypto from "node:crypto";
 import dotenv from "dotenv";
 import {
@@ -581,8 +586,10 @@ export class WebMandateService {
     ruleId: number
   ): Promise<{
     ok: boolean;
+    decision?: FinalSettlementDecision;
     txHash?: string;
     explorerUrl?: string;
+    ledger?: number;
     wireTrace?: WireTrace;
     error?: { code: number | null; reason: string };
   }> {
@@ -713,29 +720,82 @@ export class WebMandateService {
     assembled.sign(this.feePayer);
 
     const sent = await this.server.sendTransaction(assembled);
-    if (sent.status === "ERROR") {
+    const subStatus = sent.status as "PENDING" | "DUPLICATE" | "TRY_AGAIN_LATER" | "ERROR";
+
+    if (subStatus !== "PENDING") {
+      const verdict = evaluateSettlement({
+        submissionStatus: subStatus,
+        txHash: sent.hash,
+        errorReason:
+          subStatus === "ERROR"
+            ? decodeContractError(JSON.stringify(sent.errorResult ?? sent)).reason
+            : undefined,
+      });
+      console.info(
+        JSON.stringify({
+          event: "mandate_tx_submission",
+          fnName,
+          submissionStatus: subStatus,
+          txHash: verdict.txHash ?? null,
+          finalStatus: verdict.decision,
+          errorCode: null,
+        })
+      );
       return {
         ok: false,
+        decision: verdict.decision,
+        txHash: verdict.txHash,
+        explorerUrl: verdict.explorerUrl,
         wireTrace,
-        error: decodeContractError(JSON.stringify(sent.errorResult ?? sent)),
+        error: { code: null, reason: verdict.reason },
       };
     }
 
-    const res = await this.server.pollTransaction(sent.hash, { attempts: 30 });
-    if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+    const res = await this.server.pollTransaction(sent.hash, { attempts: 35 });
+    const confirmedHash = isValidStellarTxHash((res as { txHash?: string }).txHash)
+      ? (res as { txHash: string }).txHash
+      : sent.hash;
+    const confirmedLedger =
+      "ledger" in res && typeof res.ledger === "number" ? res.ledger : null;
+
+    const verdict = evaluateSettlement({
+      submissionStatus: "PENDING",
+      finalRpcStatus: res.status as "SUCCESS" | "FAILED" | "NOT_FOUND",
+      txHash: confirmedHash,
+      ledger: confirmedLedger,
+      errorReason: res.status === rpc.Api.GetTransactionStatus.FAILED ? "Transaction failed on Stellar Testnet." : undefined,
+    });
+
+    console.info(
+      JSON.stringify({
+        event: "mandate_tx_final",
+        fnName,
+        submissionStatus: subStatus,
+        txHash: verdict.txHash ?? null,
+        finalStatus: res.status,
+        ledger: confirmedLedger,
+        decision: verdict.decision,
+      })
+    );
+
+    if (!verdict.ok) {
       return {
         ok: false,
-        txHash: sent.hash,
-        explorerUrl: stellarExpertTxUrl(sent.hash),
+        decision: verdict.decision,
+        txHash: verdict.txHash,
+        explorerUrl: verdict.explorerUrl,
+        ledger: confirmedLedger ?? undefined,
         wireTrace,
-        error: { code: null, reason: `Transaction ${res.status}` },
+        error: { code: null, reason: verdict.reason },
       };
     }
 
     return {
       ok: true,
-      txHash: sent.hash,
-      explorerUrl: stellarExpertTxUrl(sent.hash),
+      decision: "settled" as FinalSettlementDecision,
+      txHash: verdict.txHash,
+      explorerUrl: verdict.explorerUrl,
+      ledger: confirmedLedger ?? undefined,
       wireTrace,
     };
   }

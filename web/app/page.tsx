@@ -96,10 +96,10 @@ interface VerdictRow {
   recipientLabel: string;
   recipient: string;
   ruleChecked: string;
-  status: "settled" | "blocked";
+  status: "settled" | "blocked" | "unconfirmed";
   reason: string;
   errorCode: number | null;
-  executionMode: "settled_transaction" | "preflight_rejection" | "simulation";
+  executionMode: "settled_transaction" | "preflight_rejection" | "simulation" | "unconfirmed_tx";
   txHash?: string;
   explorerUrl?: string;
   timestamp: string;
@@ -435,6 +435,33 @@ export default function MandateHomePage() {
     void fetchAll();
   }, [fetchAll]);
 
+  // Persist verdict ledger receipts across page refresh
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("mandate_verdict_ledger_v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as VerdictRow[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setVerdictRows(parsed.slice(0, 12));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (verdictRows.length === 0) return;
+    try {
+      window.localStorage.setItem(
+        "mandate_verdict_ledger_v1",
+        JSON.stringify(verdictRows.slice(0, 12))
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [verdictRows]);
+
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
     onScroll();
@@ -470,6 +497,35 @@ export default function MandateHomePage() {
     setVerdictRows((prev) => [row, ...prev].slice(0, 12));
   };
 
+  const checkPendingTx = async (rowId: string, txHash: string) => {
+    try {
+      const res = await fetch(`/api/tx/verify?hash=${encodeURIComponent(txHash)}`, {
+        cache: "no-store",
+      });
+      const data = await res.json();
+      if (data.confirmed) {
+        await fetchAll();
+        setRouteState("settled");
+        setBalanceNotice("Balance updated");
+        setVerdictRows((prev) =>
+          prev.map((r) =>
+            r.id === rowId
+              ? {
+                  ...r,
+                  status: "settled",
+                  executionMode: "settled_transaction",
+                  reason: `Confirmed on Stellar Testnet (Ledger #${data.ledger ?? "—"}).`,
+                  explorerUrl: data.explorerUrl || r.explorerUrl,
+                }
+              : r
+          )
+        );
+      }
+    } catch {
+      // keep unconfirmed
+    }
+  };
+
   const runLegitimate = async () => {
     if (!payoutAvailable || busyId) return;
     setBusyId("legitimate");
@@ -483,7 +539,7 @@ export default function MandateHomePage() {
     const t2 = setTimeout(() => setActiveCheckIndex(2), 360);
     const t3 = setTimeout(() => {
       setActiveCheckIndex(3);
-      setBusyStage("Submitting to Stellar...");
+      setBusyStage("Confirming on Stellar...");
     }, 540);
 
     try {
@@ -493,13 +549,27 @@ export default function MandateHomePage() {
         body: JSON.stringify({ scene: "legitimate" }),
       });
       const data = await res.json();
-      await fetchAll();
-      const settled = data.status === "settled" || Boolean(data.fundsMoved);
+      const decision: "settled" | "blocked" | "unconfirmed" =
+        data.decision === "settled" || (data.status === "settled" && Boolean(data.fundsMoved))
+          ? "settled"
+          : data.decision === "unconfirmed"
+            ? "unconfirmed"
+            : "blocked";
       const errCode = typeof data.errorCode === "number" ? data.errorCode : null;
-      if (settled) {
+      const rawHash = typeof data.txHash === "string" ? data.txHash.trim().toLowerCase() : undefined;
+      const verifiedUrl =
+        rawHash && /^[0-9a-f]{64}$/.test(rawHash)
+          ? `https://stellar.expert/explorer/testnet/tx/${rawHash}`
+          : undefined;
+
+      if (decision === "settled") {
+        await fetchAll();
         setRouteState("settled");
         setActiveCheckIndex(3);
         setBalanceNotice("Balance updated");
+      } else if (decision === "unconfirmed") {
+        setRouteState("idle");
+        setBalanceNotice("Balance unchanged (unconfirmed)");
       } else {
         setRouteState("blocked");
         setBalanceNotice("Balance unchanged");
@@ -512,14 +582,22 @@ export default function MandateHomePage() {
         recipientLabel: "Verified supplier",
         recipient: data.recipient || status?.merchantAddress || "",
         ruleChecked: data.ruleChecked || "Supplier whitelist + Per-payment cap",
-        status: settled ? "settled" : "blocked",
-        reason: settled
-          ? "Verified supplier, amount within caps, mandate active."
-          : plainReason(data.reason || data.error || "Rejected on-chain.", errCode),
+        status: decision,
+        reason:
+          decision === "settled"
+            ? "Confirmed on Stellar Testnet · Verified supplier, amount within caps, mandate active."
+            : decision === "unconfirmed"
+              ? "Submission not confirmed within polling window. Balance was not decremented."
+              : plainReason(data.reason || data.error || "Rejected on-chain.", errCode),
         errorCode: errCode,
-        executionMode: settled ? "settled_transaction" : "preflight_rejection",
-        txHash: data.txHash,
-        explorerUrl: data.explorerUrl,
+        executionMode:
+          decision === "settled"
+            ? "settled_transaction"
+            : decision === "unconfirmed"
+              ? "unconfirmed_tx"
+              : "preflight_rejection",
+        txHash: rawHash,
+        explorerUrl: verifiedUrl,
         timestamp: new Date().toLocaleTimeString(),
       });
     } catch {
@@ -812,8 +890,8 @@ export default function MandateHomePage() {
     `https://stellar.expert/explorer/testnet/account/${sharedOwnerAddr}`;
 
   const liveBalanceNum = parseBalanceNum(status?.balance);
-  const supplierBalNum = parseBalanceNum(supplierCell?.balanceUsdc) ?? liveBalanceNum ?? 494;
-  const payrollBalNum = parseBalanceNum(payrollCell?.balanceUsdc) ?? 249.5;
+  const supplierBalNum = liveBalanceNum ?? parseBalanceNum(supplierCell?.balanceUsdc);
+  const payrollBalNum = parseBalanceNum(payrollCell?.balanceUsdc);
 
   return (
     <div id="live-proof" className="min-h-screen bg-[#F4F0E6] text-[#10131A]">
@@ -1214,23 +1292,51 @@ export default function MandateHomePage() {
                       className={`inline-block px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${
                         row.status === "settled"
                           ? "stamp-settled animate-stamp-settled"
-                          : "stamp-blocked animate-stamp-blocked"
+                          : row.status === "unconfirmed"
+                            ? "stamp-brass"
+                            : "stamp-blocked animate-stamp-blocked"
                       }`}
                     >
-                      {row.status === "settled" ? "SETTLED" : "BLOCKED"}
+                      {row.status === "settled"
+                        ? "SETTLED"
+                        : row.status === "unconfirmed"
+                          ? "UNCONFIRMED"
+                          : "BLOCKED"}
                     </span>
                   </div>
-                  <div className="md:col-span-2 md:text-right">
-                    {row.explorerUrl && row.txHash ? (
-                      <a
-                        href={row.explorerUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="link-draw inline-flex items-center gap-1 font-mono text-xs text-[#2447F9]"
+                  <div className="flex items-center gap-2 md:col-span-2 md:justify-end">
+                    {row.status === "unconfirmed" && row.txHash ? (
+                      <button
+                        type="button"
+                        onClick={() => void checkPendingTx(row.id, row.txHash!)}
+                        className="font-mono text-xs text-[#2447F9] underline underline-offset-4"
                       >
-                        <span>{shortAddr(row.txHash)}</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </a>
+                        Check again ({shortAddr(row.txHash)})
+                      </button>
+                    ) : row.explorerUrl && row.txHash ? (
+                      <>
+                        <a
+                          href={row.explorerUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="link-draw inline-flex items-center gap-1 font-mono text-xs text-[#2447F9]"
+                        >
+                          <span>{shortAddr(row.txHash)}</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => copyText(`tx-${row.id}`, row.txHash!)}
+                          aria-label="Copy full 64-character transaction hash"
+                          className="text-[#10131A]/50 hover:text-[#10131A]"
+                        >
+                          {copiedKey === `tx-${row.id}` ? (
+                            <Check className="h-3.5 w-3.5 text-[#137A4A]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </>
                     ) : (
                       <div className="font-mono text-xs text-[#10131A]/60">
                         Preflight block{row.errorCode ? ` · #${row.errorCode}` : ""}

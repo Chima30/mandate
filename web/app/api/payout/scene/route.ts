@@ -41,7 +41,18 @@ export async function POST(req: NextRequest) {
     if (scene === "legitimate") {
       const amount = 5_000_000n; // 0.5 Mock USDC
       const res = await svc.agentTransfer(svc.cfg.merchantAddress, amount, role);
-      const after = await svc.getStatus();
+      const after = res.ok ? await svc.getStatus() : status;
+      const decision = res.decision ?? (res.ok ? "settled" : "blocked");
+      console.info(
+        JSON.stringify({
+          event: "mandate_scene_result",
+          scene,
+          decision,
+          txHash: res.txHash ?? null,
+          ledger: res.ledger ?? null,
+          errorCode: res.error?.code ?? null,
+        })
+      );
       return NextResponse.json({
         scene,
         intent: "Legitimate Supplier Invoice #INV-2026-041 (Verified Supplier)",
@@ -54,14 +65,16 @@ export async function POST(req: NextRequest) {
           "Within rolling 24h budget",
           "Function == SEP-41 transfer",
         ],
-        decision: res.ok ? "settled" : "blocked",
-        evidenceType: res.ok ? "on-chain-tx" : "on-chain-simulation",
+        status: decision,
+        decision,
+        evidenceType: res.ok ? "on-chain-tx" : decision === "unconfirmed" ? "unconfirmed-tx" : "on-chain-simulation",
         fundsMoved: res.ok,
         balanceBefore,
         balanceAfter: after.balance,
+        ledger: res.ledger ?? null,
         errorCode: res.error?.code ?? null,
         reason: res.ok
-          ? "Settled on Stellar Testnet · All MandatePolicy checks passed"
+          ? "Confirmed on Stellar Testnet · All MandatePolicy checks passed"
           : res.error?.reason ?? "Blocked in on-chain simulation",
         txHash: res.txHash,
         explorerUrl: res.explorerUrl,
