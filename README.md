@@ -59,8 +59,8 @@ This matters because one mistake or one stolen operator key should not expose ev
 
 ## Try the demo
 
-- **Live demo:** https://web-five-lovat-ppreq5pigu.vercel.app/
-- **Treasury Cells:** https://web-five-lovat-ppreq5pigu.vercel.app/passport
+- **Live demo:** https://mandate-payouts.vercel.app/
+- **Treasury Cells:** https://mandate-payouts.vercel.app/passport
 - **Repo:** https://github.com/Chima30/mandate
 
 No wallet connection is needed for the judge demo. It runs on Stellar testnet with Mock USDC, not real money.
@@ -69,7 +69,7 @@ What to check:
 
 1. The verified historical receipts show one legitimate supplier payout settled and one changed-address invoice blocked.
 2. Try the changed-address invoice. It should block with preflight error `#3903` and leave the balance unchanged.
-3. Open [Treasury Cells](https://web-five-lovat-ppreq5pigu.vercel.app/passport) and confirm Supplier Payments and Contractor Payroll are separate contracts.
+3. Open [Treasury Cells](https://mandate-payouts.vercel.app/passport) and confirm Supplier Payments and Contractor Payroll are separate contracts.
 4. Open the transaction evidence links and confirm they resolve on Stellar testnet.
 
 ![Mandate — Pre-Committed Payouts Dashboard](./docs/dashboard-preview.png)
@@ -164,7 +164,7 @@ Blocked attacks are **preflight/simulation diagnostics** stopped by Soroban `__c
 | Dashboard — Legitimate Supplier Payout (`0.5 Mock USDC`, Scene 01) | Settled | [`9479463a…3594c`](https://stellar.expert/explorer/testnet/tx/9479463aa504095dd384d1530b57ca180faa5d246ae1dd939cd9af928663594c) |
 | Dashboard — Owner Kill Switch (Revoked Rule #3) | Settled | [`7d55e928…3fa77b`](https://stellar.expert/explorer/testnet/tx/7d55e9283a84afeb5cef3af9ffe0f9956c19569cee653ffe6c1b61df283fa77b) |
 
-> **Public Cell Proof Page:** Open [`/passport`](https://web-five-lovat-ppreq5pigu.vercel.app/passport) to inspect live `MandateRegistry::list_cells()` data, contract addresses, WASM hashes, and cross-cell isolation directly from Stellar Testnet.
+> **Public Cell Proof Page:** Open [`/passport`](https://mandate-payouts.vercel.app/passport) to inspect live `MandateRegistry::list_cells()` data, contract addresses, WASM hashes, and cross-cell isolation directly from Stellar Testnet.
 
 ## Tests
 
@@ -176,7 +176,7 @@ Blocked attacks are **preflight/simulation diagnostics** stopped by Soroban `__c
   - Proves simulation success alone never marks a payout `SETTLED` and hash truncation never mutates the 64-char explorer `href` or copied value.
 - **Invoice-Bound Mandate & Pending-Supplier Tests:** `node --test web/tests/invoice-mandate.test.mjs`
   - Proves approved invoice passes, while changed supplier address, inflated amount, duplicate invoice replay, pending supplier under supplier-change delay, wrong treasury cell, and expired mandate are all blocked with clear error codes.
-- **Evidence Hash Audit:** `npm run test:evidence` (or `AUDIT_LIVE_URL=https://web-five-lovat-ppreq5pigu.vercel.app npm run test:evidence`)
+- **Evidence Hash Audit:** `npm run test:evidence` (or `AUDIT_LIVE_URL=https://mandate-payouts.vercel.app npm run test:evidence`)
   - Extracts every transaction hash from source, `README.md`, `SUBMISSION.md`, and live HTML, validates 64-char lowercase hex, rejects placeholder patterns, and verifies `HTTP 200` + `successful=true` on Horizon Testnet.
 - **Typecheck & Production Build:** `npm run typecheck && npm run build:web`
 

@@ -6,8 +6,8 @@ A compromised or fooled operator can no longer divert the treasury: Mandate lock
 ---
 
 ## Links
-- **Live Demo:** https://web-five-lovat-ppreq5pigu.vercel.app/
-- **Treasury Cells (Isolation Proof):** https://web-five-lovat-ppreq5pigu.vercel.app/passport
+- **Live Demo:** https://mandate-payouts.vercel.app/
+- **Treasury Cells (Isolation Proof):** https://mandate-payouts.vercel.app/passport
 - **Public Repository:** https://github.com/Chima30/mandate
 
 ---
