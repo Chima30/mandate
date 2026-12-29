@@ -1,0 +1,19 @@
+{
+  "name": "mandate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mandate — Revocable, policy-enforced Stellar Soroban smart account for AI agent x402 payments",
+  "workspaces": [
+    "agent",
+    "web"
+  ],
+  "scripts": {
+    "demo": "npm --workspace=agent run demo",
+    "demo:reset": "npm --workspace=agent run reset",
+    "deploy": "npm --workspace=agent run deploy",
+    "dev": "npm --workspace=web run dev",
+    "build:web": "npm --workspace=web run build",
+    "typecheck": "npm --workspace=agent run typecheck && npm --workspace=web run typecheck",
+    "test:security": "node --test web/tests/security.test.mjs"
+  }
+}

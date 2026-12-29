@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.local
+.next/
+dist/
+contracts/target/
+web/.mandate-proof-store.json
+*.tsbuildinfo
+test_snapshots/
+.mandate-proof-store.json
+*.tsbuildinfo
+test_snapshots/
+*.log
+.DS_Store
