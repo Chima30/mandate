@@ -1,22 +1,101 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
 :root {
-  --canvas: #f5f6f8;
-  --surface: #ffffff;
-  --ink: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
-  --hairline: rgba(15, 23, 42, 0.08);
-  --accent: #0d9488;
+  --paper: #F4F0E6;
+  --paper-raised: #FAF7F0;
+  --ink: #10131A;
+  --cobalt: #2447F9;
+  --brass: #B98A2F;
+  --settled: #137A4A;
+  --blocked: #C7352B;
+  --hairline: rgba(16, 19, 26, 0.14);
+  --chamber: #0B0E14;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-body {
-  background-color: var(--canvas);
-  color: var(--ink);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+@theme inline {
+  --font-serif: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #F4F0E6;
+  color: #10131A;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+}
+
+.mandate-instrument {
+  background-color: #FAF7F0;
+  border: 1px solid #10131A;
+  box-shadow: 6px 6px 0 0 #10131A;
+}
+
+.ledger-hairline {
+  border-color: rgba(16, 19, 26, 0.14);
+}
+
+.stamp-settled {
+  color: #137A4A;
+  border: 1.5px solid #137A4A;
+  background-color: rgba(19, 122, 74, 0.06);
+}
+
+.stamp-blocked {
+  color: #C7352B;
+  border: 1.5px solid #C7352B;
+  background-color: rgba(199, 53, 43, 0.06);
+}
+
+.stamp-brass {
+  color: #8C651B;
+  border: 1.5px solid #B98A2F;
+  background-color: rgba(185, 138, 47, 0.08);
+}
+
+@keyframes routeDraw {
+  from {
+    stroke-dashoffset: 180;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes stampLand {
+  0% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-route-draw {
+  stroke-dasharray: 180;
+  animation: routeDraw 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-stamp-land {
+  animation: stampLand 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-route-draw,
+  .animate-stamp-land {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
 }
