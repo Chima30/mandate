@@ -18,10 +18,14 @@ import {
 async function readLiveSupplierBalance(): Promise<string> {
   try {
     const status = await getReadOnlyStatus();
-    if (status.balance && status.balance !== "0.00") {
-      return `${status.balance} Mock USDC`;
+    if (!status.balance) return "Balance unavailable";
+    const num = Number.parseFloat(status.balance);
+    if (Number.isFinite(num)) {
+      return `${num.toFixed(2)} Mock USDC`;
     }
-    return status.balance ? `${status.balance} Mock USDC` : "Balance unavailable";
+    return status.balance.includes("Mock USDC")
+      ? status.balance
+      : `${status.balance} Mock USDC`;
   } catch {
     return "Balance unavailable";
   }
