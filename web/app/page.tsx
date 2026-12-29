@@ -367,7 +367,6 @@ export default function MandateHomePage() {
   const [sealKey, setSealKey] = useState<number>(0);
   const [verdictRows, setVerdictRows] = useState<VerdictRow[]>([]);
   const [showMoreAttacks, setShowMoreAttacks] = useState(false);
-  const [judgeStep, setJudgeStep] = useState<1 | 2 | 3>(1);
 
   // Header Demo menu
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
@@ -495,7 +494,6 @@ export default function MandateHomePage() {
         setRouteState("settled");
         setActiveCheckIndex(3);
         setBalanceNotice("Balance updated");
-        setJudgeStep(2);
       } else {
         setRouteState("blocked");
         setBalanceNotice("Balance unchanged");
@@ -647,7 +645,6 @@ export default function MandateHomePage() {
       setBalanceNotice(settled ? "Balance updated" : "Balance unchanged");
       if (!settled) {
         triggerClauseFlash(clause.flashClause);
-        setJudgeStep(3);
       }
       prependVerdict({
         id: `${Date.now()}`,
@@ -943,52 +940,29 @@ export default function MandateHomePage() {
         </div>
       </header>
 
-      {/* 1. Hero Proof — 12-Column Editorial Grid */}
-      <section className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-8 sm:px-8 lg:py-14">
-        {/* Judge Path Strip */}
-        <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[#10131A]/12 pb-3 font-mono text-xs">
-          <span className="uppercase tracking-[0.12em] text-[#10131A]/50">Judge path</span>
-          <button
-            type="button"
-            disabled={!payoutAvailable || busyId !== null}
-            onClick={() => void runLegitimate()}
-            className={`transition-colors duration-150 disabled:opacity-50 ${
-              judgeStep === 1
-                ? "font-medium text-[#2447F9]"
-                : "text-[#10131A]/75 hover:text-[#10131A]"
-            }`}
+      {/* 1. Hero Proof — 12-Column Editorial Grid with Left Marginal Clause Index */}
+      <section className="relative mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-10 sm:px-8 lg:py-16">
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-10">
+          {/* Subtle vertical marginal clause index (desktop left margin, non-clickable editorial marginalia) */}
+          <aside
+            aria-label="Mandate enforcement sequence"
+            className="hidden select-none border-r border-[#10131A]/12 pr-3 pt-1 lg:col-span-1 lg:flex lg:flex-col lg:gap-5"
           >
-            1 Run payout
-          </button>
-          <span className="text-[#10131A]/30">·</span>
-          <button
-            type="button"
-            disabled={!payoutAvailable || busyId !== null}
-            onClick={() => void runAttack(PRIMARY_ATTACKS[0])}
-            className={`transition-colors duration-150 disabled:opacity-50 ${
-              judgeStep === 2
-                ? "font-medium text-[#2447F9]"
-                : "text-[#10131A]/75 hover:text-[#10131A]"
-            }`}
-          >
-            2 Try diversion
-          </button>
-          <span className="text-[#10131A]/30">·</span>
-          <Link
-            href="/passport"
-            className={`transition-colors duration-150 ${
-              judgeStep === 3
-                ? "font-medium text-[#2447F9]"
-                : "text-[#10131A]/75 hover:text-[#10131A]"
-            }`}
-          >
-            3 Inspect cells
-          </Link>
-        </div>
+            {[
+              { sym: "§1", label: "Commit" },
+              { sym: "§2", label: "Request" },
+              { sym: "§3", label: "Verify" },
+              { sym: "§4", label: "Settle or stop" },
+            ].map((item) => (
+              <div key={item.sym} className="leading-tight">
+                <div className="font-mono text-[11px] font-medium text-[#8C651B]">{item.sym}</div>
+                <div className="mt-0.5 text-[11px] text-[#10131A]/50">{item.label}</div>
+              </div>
+            ))}
+          </aside>
 
-        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left: Oversized Editorial Headline (staggered entrance < 900ms, never blocks buttons) */}
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-6">
             <div className="animate-headline-1 font-mono text-xs font-medium uppercase tracking-[0.14em] text-[#8C651B]">
               PRE-COMMITTED PAYOUTS ON STELLAR
             </div>
