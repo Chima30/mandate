@@ -9,11 +9,15 @@ import {
 } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
-  return NextResponse.json({
+  const tokenRequired = isAdminTokenRequired();
+  const res = NextResponse.json({
     authenticated: isOwnerAuthenticated(req),
-    tokenRequired: isAdminTokenRequired(),
+    requiresToken: tokenRequired,
+    tokenRequired,
     mutationsDisabled: process.env.DISABLE_PUBLIC_OWNER_MUTATIONS === "true",
   });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
 }
 
 export async function POST(req: NextRequest) {
@@ -39,7 +43,12 @@ export async function POST(req: NextRequest) {
   }
 
   const sessionToken = createOwnerSessionToken();
-  const res = NextResponse.json({ authenticated: true, tokenRequired: Boolean(adminToken) });
+  const res = NextResponse.json({
+    authenticated: true,
+    requiresToken: Boolean(adminToken),
+    tokenRequired: Boolean(adminToken),
+  });
+  res.headers.set("Cache-Control", "no-store");
   res.cookies.set(OWNER_SESSION_COOKIE, sessionToken, {
     httpOnly: true,
     sameSite: "lax",
@@ -52,9 +61,11 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE() {
   const res = NextResponse.json({ authenticated: false });
+  res.headers.set("Cache-Control", "no-store");
   res.cookies.set(OWNER_SESSION_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 0,
   });

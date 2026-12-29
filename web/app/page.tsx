@@ -179,8 +179,8 @@ const MORE_ATTACKS: AttackClause[] = [
     num: "06",
     id: "expired",
     apiScene: "expired-mandate",
-    attack: "Expired mandate",
-    rule: "Ledger sequence past pre-committed valid_until expiry",
+    attack: "Expired-mandate fixture",
+    rule: "Separate expired-ledger fixture past pre-committed valid_until",
     expectedVerdict: "BLOCKED",
     flashClause: "expiry",
     checkIndex: 2,
@@ -319,6 +319,20 @@ function parseBalanceNum(bal: string | undefined | null): number | null {
   if (!bal) return null;
   const n = Number.parseFloat(bal.replace(/[^0-9.]/g, ""));
   return Number.isFinite(n) ? n : null;
+}
+
+function formatApproxExpiry(validUntil?: number | null, currentLedger?: number): string {
+  const target = validUntil ?? 6919652;
+  if (!currentLedger || target <= currentLedger) {
+    return `Ledger #${target.toLocaleString()}`;
+  }
+  const approxMs = Date.now() + (target - currentLedger) * 5000;
+  const d = new Date(approxMs).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  return `~${d} · #${target.toLocaleString()}`;
 }
 
 function plainReason(reason: string, code: number | null): string {
@@ -1119,10 +1133,8 @@ export default function MandateHomePage() {
                   }`}
                 >
                   <dt className="text-[#10131A]/60">Expiry</dt>
-                  <dd className="font-mono text-sm text-[#10131A]">
-                    {status?.policy?.validUntil
-                      ? `Ledger #${status.policy.validUntil.toLocaleString()}`
-                      : "Ledger #6,919,652"}
+                  <dd className="text-right font-mono text-xs text-[#10131A]">
+                    {formatApproxExpiry(status?.policy?.validUntil, status?.currentLedger)}
                   </dd>
                 </div>
                 <div
@@ -1300,7 +1312,7 @@ export default function MandateHomePage() {
             onClick={() => setShowMoreAttacks((v) => !v)}
             className="flex min-h-[48px] w-full items-center justify-between py-3 text-left text-sm font-medium text-[#10131A] transition-colors duration-150 hover:text-[#2447F9]"
           >
-            <span>More attack tests ({MORE_ATTACKS.length})</span>
+            <span>More attack clauses ({MORE_ATTACKS.length})</span>
             <ChevronDown
               className={`h-4 w-4 transition-transform duration-150 ${
                 showMoreAttacks ? "rotate-180" : ""

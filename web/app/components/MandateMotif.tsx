@@ -64,10 +64,12 @@ export function ForkedRoute({
   state,
   activeCheckIndex = -1,
   balanceNotice,
+  routeAmount = "0.50 Mock USDC",
 }: {
   state: RouteState;
   activeCheckIndex?: number;
   balanceNotice?: string | null;
+  routeAmount?: string;
 }) {
   const approvedActive = state === "running-approved" || state === "settled";
   const diversionActive = state === "running-diversion" || state === "blocked";
@@ -75,19 +77,19 @@ export function ForkedRoute({
 
   return (
     <div className="mt-5 border-t border-[#10131A]/15 pt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-[#10131A]/60">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium uppercase tracking-[0.1em] text-[#10131A]/65">
         <span>Enforced payment route</span>
         {balanceNotice ? (
-          <span className="font-mono text-[11px] normal-case tracking-normal text-[#10131A]/75">
+          <span className="font-mono text-xs normal-case tracking-normal text-[#10131A]">
             {balanceNotice}
           </span>
         ) : (
-          <span className="font-mono text-[#8C651B]">SOROBAN GATE</span>
+          <span className="font-mono text-xs text-[#8C651B]">{routeAmount}</span>
         )}
       </div>
 
       {/* Sequential clause check indicators */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 font-mono text-xs">
         {GATE_CHECKS.map((label, idx) => {
           const passed =
             state === "settled" || (state === "running-approved" && activeCheckIndex >= idx);
@@ -96,12 +98,12 @@ export function ForkedRoute({
           return (
             <span
               key={label}
-              className={`inline-flex items-center gap-1 transition-colors duration-150 ${
+              className={`inline-flex items-center gap-1.5 transition-colors duration-150 ${
                 passed
                   ? "font-medium text-[#137A4A]"
                   : failed
                     ? "font-medium text-[#C7352B]"
-                    : "text-[#10131A]/45"
+                    : "text-[#10131A]/50"
               }`}
             >
               <span
@@ -116,79 +118,82 @@ export function ForkedRoute({
       </div>
 
       {/* Desktop horizontal forked route */}
-      <div className="mt-3 hidden sm:block">
-        <div className="grid grid-cols-12 items-center gap-2">
-          <div className="col-span-5">
-            <svg viewBox="0 0 180 76" fill="none" className="h-[76px] w-full overflow-visible">
+      <div className="mt-3.5 hidden sm:block">
+        <div className="grid grid-cols-12 items-center gap-3">
+          <div className="col-span-4">
+            <svg viewBox="0 0 156 84" fill="none" className="h-[84px] w-full overflow-visible">
               {/* Trunk from instrument */}
               <path
-                d={revokedCut ? "M0 38 H34" : "M0 38 H56"}
+                d={revokedCut ? "M0 42 H28" : "M0 42 H46"}
                 stroke={revokedCut ? "#C7352B" : "#10131A"}
-                strokeOpacity={revokedCut ? 1 : 0.45}
-                strokeWidth="1.7"
+                strokeOpacity={revokedCut ? 1 : 0.55}
+                strokeWidth="2"
                 className="animate-route-initial"
               />
               {revokedCut && (
-                <path d="M36 31 L44 45 M44 31 L36 45" stroke="#C7352B" strokeWidth="2" />
+                <path d="M30 34 L40 50 M40 34 L30 50" stroke="#C7352B" strokeWidth="2.4" />
               )}
               {/* Mandate gate node */}
               <rect
-                x="52"
-                y="32"
-                width="12"
-                height="12"
+                x="42"
+                y="35"
+                width="14"
+                height="14"
                 fill="#FAF7F0"
                 stroke={revokedCut ? "#C7352B" : approvedActive ? "#137A4A" : "#B98A2F"}
-                strokeWidth="1.7"
+                strokeWidth="2"
               />
               {/* Upper fork: Approved supplier */}
               <path
-                d="M64 36 H96 L112 16 H178"
+                d="M56 39 H84 L100 18 H154"
                 stroke={approvedActive ? "#137A4A" : "#10131A"}
-                strokeOpacity={approvedActive ? 1 : 0.25}
-                strokeWidth={approvedActive ? 2.2 : 1.4}
+                strokeOpacity={approvedActive ? 1 : 0.28}
+                strokeWidth={approvedActive ? 2.5 : 1.6}
                 className={approvedActive ? "animate-route-draw" : "animate-route-initial"}
               />
               <circle
-                cx="176"
-                cy="16"
-                r="3"
+                cx="152"
+                cy="18"
+                r="3.5"
                 fill={approvedActive ? "#137A4A" : "#10131A"}
-                fillOpacity={approvedActive ? 1 : 0.25}
+                fillOpacity={approvedActive ? 1 : 0.28}
               />
-              {/* Lower fork: Changed address (breaks before settlement) */}
+              {/* Lower fork: Changed address (breaks hard at mandate boundary) */}
               <path
-                d="M64 40 H96 L112 60 H148"
+                d="M56 45 H84 L100 66 H130"
                 stroke={diversionActive ? "#C7352B" : "#10131A"}
-                strokeOpacity={diversionActive ? 1 : 0.25}
-                strokeWidth={diversionActive ? 2.2 : 1.4}
+                strokeOpacity={diversionActive ? 1 : 0.28}
+                strokeWidth={diversionActive ? 2.5 : 1.6}
                 strokeDasharray={diversionActive ? undefined : "4 3"}
                 className={diversionActive ? "animate-route-draw" : "animate-route-initial"}
               />
-              {/* Termination boundary bar */}
+              {/* Strong termination wall */}
               <path
-                d="M152 53 V67 M157 53 V67"
+                d="M136 56 V76 M143 56 V76"
                 stroke={diversionActive ? "#C7352B" : "#10131A"}
-                strokeOpacity={diversionActive ? 1 : 0.35}
-                strokeWidth="2"
+                strokeOpacity={diversionActive ? 1 : 0.45}
+                strokeWidth="2.8"
               />
             </svg>
           </div>
 
-          <div className="col-span-7 space-y-2.5">
+          <div className="col-span-8 space-y-3">
             <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div
+                  className={`text-[13px] ${
+                    approvedActive ? "font-semibold text-[#10131A]" : "font-medium text-[#10131A]/75"
+                  }`}
+                >
+                  Verified supplier
+                </div>
+                <div className="font-mono text-[11px] text-[#10131A]/55">{routeAmount}</div>
+              </div>
               <span
-                className={`text-xs transition-colors duration-150 ${
-                  approvedActive ? "font-medium text-[#10131A]" : "text-[#10131A]/65"
-                }`}
-              >
-                Approved supplier
-              </span>
-              <span
-                className={`px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${
+                className={`shrink-0 px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] ${
                   state === "settled"
                     ? "stamp-settled animate-stamp-settled"
-                    : "border border-[#10131A]/20 text-[#10131A]/55"
+                    : "border border-[#10131A]/25 text-[#10131A]/55"
                 }`}
               >
                 SETTLED
@@ -196,21 +201,24 @@ export function ForkedRoute({
             </div>
 
             <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div
+                  className={`text-[13px] ${
+                    diversionActive ? "font-semibold text-[#10131A]" : "font-medium text-[#10131A]/75"
+                  }`}
+                >
+                  Unapproved address
+                </div>
+                <div className="font-mono text-[11px] text-[#10131A]/55">Stops at boundary</div>
+              </div>
               <span
-                className={`text-xs transition-colors duration-150 ${
-                  diversionActive ? "font-medium text-[#10131A]" : "text-[#10131A]/65"
-                }`}
-              >
-                Changed address
-              </span>
-              <span
-                className={`px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${
+                className={`shrink-0 px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] ${
                   state === "blocked" || state === "revoked"
                     ? "stamp-blocked animate-stamp-blocked"
-                    : "border border-[#10131A]/20 text-[#10131A]/55"
+                    : "border border-[#10131A]/25 text-[#10131A]/55"
                 }`}
               >
-                BLOCKED BEFORE FUNDS MOVE
+                BLOCKED
               </span>
             </div>
           </div>
@@ -218,26 +226,32 @@ export function ForkedRoute({
       </div>
 
       {/* Mobile simplified vertical route */}
-      <div className="mt-3 space-y-2.5 sm:hidden">
+      <div className="mt-3.5 space-y-3 sm:hidden">
         <div className="flex items-center justify-between gap-2 border-l-2 border-[#137A4A] py-1 pl-3">
-          <span className="text-xs text-[#10131A]">Approved supplier</span>
+          <div>
+            <div className="text-xs font-medium text-[#10131A]">Verified supplier</div>
+            <div className="font-mono text-[11px] text-[#10131A]/55">{routeAmount}</div>
+          </div>
           <span
-            className={`px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] ${
+            className={`shrink-0 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${
               state === "settled"
                 ? "stamp-settled animate-stamp-settled"
-                : "border border-[#10131A]/20 text-[#10131A]/60"
+                : "border border-[#10131A]/25 text-[#10131A]/60"
             }`}
           >
             SETTLED
           </span>
         </div>
         <div className="flex items-center justify-between gap-2 border-l-2 border-dashed border-[#C7352B] py-1 pl-3">
-          <span className="text-xs text-[#10131A]">Changed address</span>
+          <div>
+            <div className="text-xs font-medium text-[#10131A]">Unapproved address</div>
+            <div className="font-mono text-[11px] text-[#10131A]/55">Stops at boundary</div>
+          </div>
           <span
-            className={`px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] ${
+            className={`shrink-0 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${
               state === "blocked" || state === "revoked"
                 ? "stamp-blocked animate-stamp-blocked"
-                : "border border-[#10131A]/20 text-[#10131A]/60"
+                : "border border-[#10131A]/25 text-[#10131A]/60"
             }`}
           >
             BLOCKED
