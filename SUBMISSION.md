@@ -35,7 +35,7 @@ Mandate uses OpenZeppelin Stellar Smart Accounts `v0.8.0`, Soroban policy contra
 ---
 
 ## Transaction Evidence (Stellar Testnet)
-- **Legitimate supplier payout (0.50 Mock USDC):** [`ef724ced23c0aef4f9495d4e371a935708d2d05bf8988504f28b0dec2217278b`](https://stellar.expert/explorer/testnet/tx/ef724ced23c0aef4f9495d4e371a935708d2d05bf8988504f28b0dec2217278b)
+- **Legitimate supplier payout (0.50 Mock USDC, Ledger #6,509,881):** [`3cd40fc23163a9d40d24e2a75bec2182c7b2249049714f505effadef76ef2959`](https://stellar.expert/explorer/testnet/tx/3cd40fc23163a9d40d24e2a75bec2182c7b2249049714f505effadef76ef2959)
 - **Changed-address block:** Soroban preflight rejection (`Error(Contract, #3903)` — recipient not on pre-committed supplier whitelist; balance unchanged, no settled transaction hash because funds never moved)
 - **Contractor Payroll cell created:** [`2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83`](https://stellar.expert/explorer/testnet/tx/2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83)
 - **Contractor Payroll cell funded (250 Mock USDC):** [`3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f`](https://stellar.expert/explorer/testnet/tx/3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f)

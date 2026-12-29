@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, RefreshCw, X } from "lucide-react";
 import { MandateSeal } from "../components/MandateMotif";
+import { VERIFIED_EVIDENCE_RECEIPTS } from "../lib/evidence";
 
 interface CellView {
   cellId: string;
@@ -29,46 +30,6 @@ interface CellsResponse {
   cells: CellView[];
   error?: string;
 }
-
-const TX_EVIDENCE = [
-  {
-    event: "Supplier cell deployed",
-    amount: "—",
-    detail: "Supplier Payments smart account deployed and registered",
-    hash: "c4669a705c15b3fa81ddaee2b24be35011f5faec56cc30a520a52d6ba37a4eb7",
-  },
-  {
-    event: "Legitimate supplier payout",
-    amount: "0.50 Mock USDC",
-    detail: "Finance Officer paid verified supplier within mandate caps",
-    hash: "d1f24939ecfa1f9fa1e996956fd93e447bf8025a8e76042879f64cbb9d99168e",
-  },
-  {
-    event: "Contractor Payroll cell created",
-    amount: "—",
-    detail: "Deployed via MandateFactory and indexed in MandateRegistry",
-    hash: "2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83",
-  },
-  {
-    event: "Contractor Payroll cell funded",
-    amount: "250.00 Mock USDC",
-    detail: "Initial operating float minted to isolated Contractor Payroll cell",
-    hash: "3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f",
-  },
-  {
-    event: "Contractor payout settled",
-    amount: "0.50 Mock USDC",
-    detail: "Payroll Operator paid verified contractor",
-    hash: "8deac8c633110a6a1f4459e2525a9cde544944236614107c10bde46d59a1f4bc",
-  },
-  {
-    event: "Cross-cell rejection",
-    amount: "0.50 Mock USDC",
-    detail:
-      "Supplier Payments operator blocked from spending Contractor Payroll cell (#3016) during Soroban preflight simulation — no settled tx hash because funds never moved",
-    hash: null,
-  },
-];
 
 function shortAddr(addr: string) {
   if (!addr || addr.length < 16) return addr;
@@ -412,14 +373,21 @@ export default function TreasuryCellsPage() {
           </h2>
 
           <div className="mt-6 divide-y divide-[#10131A]/15 border-y border-[#10131A]/20">
-            {TX_EVIDENCE.map((row) => (
+            {VERIFIED_EVIDENCE_RECEIPTS.map((row) => (
               <div
-                key={row.event}
+                key={row.id}
                 className="grid grid-cols-1 gap-2 py-4 text-sm md:grid-cols-12 md:items-center md:gap-4"
               >
                 <div className="font-medium text-[#10131A] md:col-span-3">{row.event}</div>
                 <div className="font-mono text-sm text-[#10131A] md:col-span-2">{row.amount}</div>
-                <div className="text-[#10131A]/75 md:col-span-5">{row.detail}</div>
+                <div className="text-[#10131A]/75 md:col-span-5">
+                  {row.detail}
+                  {row.ledger ? (
+                    <span className="ml-1.5 font-mono text-xs text-[#10131A]/50">
+                      (Ledger #{row.ledger.toLocaleString()})
+                    </span>
+                  ) : null}
+                </div>
                 <div className="md:col-span-2 md:text-right">
                   {row.hash ? (
                     <a
@@ -433,7 +401,7 @@ export default function TreasuryCellsPage() {
                     </a>
                   ) : (
                     <span className="font-mono text-xs text-[#10131A]/55">
-                      Preflight rejection
+                      Preflight block{row.errorCode ? ` · #${row.errorCode}` : ""}
                     </span>
                   )}
                 </div>

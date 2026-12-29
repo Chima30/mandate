@@ -330,18 +330,30 @@ export function AnimatedBalance({
   value,
   suffix = " Mock USDC",
   trigger = true,
+  unavailableLabel = "Balance unavailable",
   className = "",
 }: {
   value: number | null;
   suffix?: string;
   trigger?: boolean;
+  unavailableLabel?: string;
   className?: string;
 }) {
-  const [display, setDisplay] = useState<number>(value ?? 0);
-  const prevRef = useRef<number>(value ?? 0);
+  const [display, setDisplay] = useState<number | null>(value);
+  const prevRef = useRef<number | null>(value);
 
   useEffect(() => {
-    if (value === null || !trigger) return;
+    if (value === null) {
+      setDisplay(null);
+      prevRef.current = null;
+      return;
+    }
+    // Always sync immediately on first real value so we never display 0.00 before scroll
+    if (prevRef.current === null || !trigger) {
+      setDisplay(value);
+      prevRef.current = value;
+      return;
+    }
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -373,7 +385,7 @@ export function AnimatedBalance({
     return () => cancelAnimationFrame(raf);
   }, [value, trigger]);
 
-  if (value === null) return <span className={className}>—</span>;
+  if (display === null) return <span className={className}>{unavailableLabel}</span>;
   return (
     <span className={className}>
       {display.toFixed(2)}

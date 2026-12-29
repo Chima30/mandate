@@ -29,6 +29,11 @@ import {
   OwnerWalletInstrument,
   useOwnerWallet,
 } from "./components/OwnerWallet";
+import {
+  SUBMISSION_PROOF_BUNDLE,
+  VERIFIED_EVIDENCE_RECEIPTS,
+  VERIFIED_HISTORICAL_LEDGER,
+} from "./lib/evidence";
 
 interface PolicyView {
   maxPerTx: string;
@@ -251,68 +256,6 @@ const HOW_CLAUSES = [
     body: "Settled transaction hash or preflight diagnostic evidence is recorded in the ledger.",
   },
 ];
-
-const EVIDENCE_RECEIPTS = [
-  {
-    event: "Cell created",
-    amount: "—",
-    detail: "Contractor Payroll cell deployed by MandateFactory and indexed in Registry",
-    hash: "2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83",
-  },
-  {
-    event: "Cell funded",
-    amount: "250.00 Mock USDC",
-    detail: "Initial operating float minted to isolated Contractor Payroll cell",
-    hash: "3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f",
-  },
-  {
-    event: "Contractor payout settled",
-    amount: "0.50 Mock USDC",
-    detail: "Contractor Payroll operator paid verified contractor",
-    hash: "8deac8c633110a6a1f4459e2525a9cde544944236614107c10bde46d59a1f4bc",
-  },
-  {
-    event: "Cross-cell rejection",
-    amount: "0.50 Mock USDC",
-    detail: "Supplier Payments operator blocked from spending Contractor Payroll cell (#3016)",
-    hash: null,
-  },
-  {
-    event: "Legitimate supplier payout",
-    amount: "0.50 Mock USDC",
-    detail: "Finance Officer paid verified supplier from Supplier Payments cell",
-    hash: "1c324e2053c88a21181b2f32c432043fe19ef8aea9e6b924290104f41335bb44",
-  },
-  {
-    event: "Changed-address block",
-    amount: "0.50 Mock USDC",
-    detail: "Unapproved recipient address blocked before funds moved (#3903)",
-    hash: null,
-  },
-];
-
-const SUBMISSION_PROOF_BUNDLE = [
-  "Mandate — Pre-Committed Payouts on Stellar (Testnet)",
-  "Repo: https://github.com/Chima30/mandate",
-  "Live Demo: https://web-five-lovat-ppreq5pigu.vercel.app/",
-  "Treasury Cells: https://web-five-lovat-ppreq5pigu.vercel.app/passport",
-  "",
-  "Contracts (Stellar Testnet):",
-  "- Supplier Payments Cell: CDFSDKZUGQJNRYOXYJZ5ZF3XE62OTIAHHFTWLLY4ASUEFULZJIQ726SM",
-  "- Contractor Payroll Cell: CABBAQ5QDJ7MOKJFXF3FC4CALC3YLBL7LNQDLGU73424P5MKLQX5UFVB",
-  "- MandatePolicy: CAQUD533DKC5WIZT6QZGGS4M5O4YYBMEGWVUMKCFQFLUJ4WII5ZUCNEH",
-  "- Ed25519Verifier: CCEG52BGU6M3D5MU3DJ2TXGJLUCT2WLK677FRXCXKUAQSPOLAYNWLHCP",
-  "- MandateFactory: CDD63Z2FN7JYC5G2P762EBOV3SSVEGRFZNMN2VXXCRHUL7DXELC3VQUI",
-  "- MandateRegistry: CBHS44KEM5W3Y6UTIM4JEHJJ6XHYXPELYHJCKOO2SLGWCN3D5EFNDFYD",
-  "- Mock USDC (testnet): CBJGUWG4WVA7P7HDI7KVHRTDEHD67UBZ6CZMPI2XQGFNLG5CJ4JE6KA2",
-  "",
-  "Transaction Evidence (Stellar Expert Testnet):",
-  "- Legitimate supplier payout: 1c324e2053c88a21181b2f32c432043fe19ef8aea9e6b924290104f41335bb44",
-  "- Contractor Payroll cell created: 2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83",
-  "- Contractor Payroll funded: 3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f",
-  "- Contractor payout settled: 8deac8c633110a6a1f4459e2525a9cde544944236614107c10bde46d59a1f4bc",
-  "- Changed-address & Cross-cell blocks: Preflight rejections (#3903 / #3016), no funds moved.",
-].join("\n");
 
 function shortAddr(addr: string | undefined | null): string {
   if (!addr) return "—";
@@ -892,6 +835,10 @@ export default function MandateHomePage() {
   const liveBalanceNum = parseBalanceNum(status?.balance);
   const supplierBalNum = liveBalanceNum ?? parseBalanceNum(supplierCell?.balanceUsdc);
   const payrollBalNum = parseBalanceNum(payrollCell?.balanceUsdc);
+  const treasuryTotalNum =
+    supplierBalNum !== null && payrollBalNum !== null
+      ? supplierBalNum + payrollBalNum
+      : null;
 
   return (
     <div id="live-proof" className="min-h-screen bg-[#F4F0E6] text-[#10131A]">
@@ -1262,12 +1209,12 @@ export default function MandateHomePage() {
           </div>
 
           {verdictRows.length === 0 ? (
-            <div className="py-10 text-base text-[#10131A]/65">
-              No payout run yet. Start with the legitimate supplier payment, then try a diversion
-              attack.
+            <div className="border-b border-[#10131A]/12 py-4 text-sm text-[#10131A]/65">
+              No session attempt yet. Click <strong className="font-medium text-[#10131A]">Run legitimate payout</strong> or{" "}
+              <strong className="font-medium text-[#10131A]">Try changed-address invoice</strong> above to add a live run.
             </div>
           ) : (
-            <div className="divide-y divide-[#10131A]/12">
+            <div className="divide-y divide-[#10131A]/12 border-b border-[#10131A]/15">
               {verdictRows.map((row, idx) => (
                 <div
                   key={row.id}
@@ -1347,6 +1294,70 @@ export default function MandateHomePage() {
               ))}
             </div>
           )}
+
+          {/* Verified historical testnet evidence (always visible in fresh browser) */}
+          <div className="bg-[#FAF7F0]/60 px-2 py-2 font-mono text-[11px] uppercase tracking-[0.12em] text-[#8C651B]">
+            Verified testnet evidence (historical)
+          </div>
+          <div className="divide-y divide-[#10131A]/12 bg-[#FAF7F0]/40">
+            {VERIFIED_HISTORICAL_LEDGER.map((row) => (
+              <div
+                key={row.id}
+                className="grid grid-cols-1 gap-3 px-2 py-3.5 text-sm md:grid-cols-12 md:items-center md:gap-4"
+              >
+                <div className="md:col-span-3">
+                  <div className="font-medium text-[#10131A]">{row.attempt}</div>
+                  <div className="mt-0.5 text-xs text-[#10131A]/65">{row.reason}</div>
+                </div>
+                <div className="font-mono text-sm text-[#10131A] md:col-span-2">{row.amount}</div>
+                <div className="md:col-span-2">
+                  <div className="text-[#10131A]">{row.recipientLabel}</div>
+                  <ExpandableAddress address={row.recipient} />
+                </div>
+                <div className="text-[#10131A]/80 md:col-span-2">{row.ruleChecked}</div>
+                <div className="md:col-span-1">
+                  <span
+                    className={`inline-block px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${
+                      row.status === "settled" ? "stamp-settled" : "stamp-blocked"
+                    }`}
+                  >
+                    {row.status === "settled" ? "SETTLED" : "BLOCKED"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 md:col-span-2 md:justify-end">
+                  {row.explorerUrl && row.txHash ? (
+                    <>
+                      <a
+                        href={row.explorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="link-draw inline-flex items-center gap-1 font-mono text-xs text-[#2447F9]"
+                      >
+                        <span>{shortAddr(row.txHash)}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => copyText(`hist-${row.id}`, row.txHash!)}
+                        aria-label="Copy full 64-character transaction hash"
+                        className="text-[#10131A]/50 hover:text-[#10131A]"
+                      >
+                        {copiedKey === `hist-${row.id}` ? (
+                          <Check className="h-3.5 w-3.5 text-[#137A4A]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </>
+                  ) : (
+                    <div className="font-mono text-xs text-[#10131A]/60">
+                      Preflight block · #{row.errorCode}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -1486,8 +1497,15 @@ export default function MandateHomePage() {
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </a>
             </div>
-            <div className="font-mono text-xs text-[#F4F0E6]/55">
-              Independent contracts · Zero shared balance pool
+            <div className="font-mono text-xs text-[#F4F0E6]/75">
+              Treasury total (Cell A + Cell B):{" "}
+              <strong className="text-[#F4F0E6]">
+                <AnimatedBalance
+                  value={treasuryTotalNum}
+                  trigger={cellsSection.visible}
+                  unavailableLabel={loading ? "Loading..." : "Balance unavailable"}
+                />
+              </strong>
             </div>
           </div>
 
@@ -1733,9 +1751,9 @@ export default function MandateHomePage() {
         </p>
 
         <div className="mt-6 divide-y divide-[#10131A]/15 border-y border-[#10131A]/20">
-          {EVIDENCE_RECEIPTS.map((row, idx) => (
+          {VERIFIED_EVIDENCE_RECEIPTS.map((row, idx) => (
             <div
-              key={row.event}
+              key={row.id}
               style={{ transitionDelay: `${idx * 50}ms` }}
               className={`reveal-section grid grid-cols-1 gap-2 py-4 text-sm md:grid-cols-12 md:items-center md:gap-4 ${
                 evidenceSection.visible ? "is-visible" : ""
@@ -1743,7 +1761,14 @@ export default function MandateHomePage() {
             >
               <div className="font-medium text-[#10131A] md:col-span-3">{row.event}</div>
               <div className="font-mono text-sm text-[#10131A] md:col-span-2">{row.amount}</div>
-              <div className="text-[#10131A]/75 md:col-span-5">{row.detail}</div>
+              <div className="text-[#10131A]/75 md:col-span-5">
+                {row.detail}
+                {row.ledger ? (
+                  <span className="ml-1.5 font-mono text-xs text-[#10131A]/50">
+                    (Ledger #{row.ledger.toLocaleString()})
+                  </span>
+                ) : null}
+              </div>
               <div className="flex items-center gap-2 md:col-span-2 md:justify-end">
                 {row.hash ? (
                   <>
@@ -1771,7 +1796,7 @@ export default function MandateHomePage() {
                   </>
                 ) : (
                   <span className="font-mono text-xs text-[#10131A]/55">
-                    Preflight rejection
+                    Preflight block{row.errorCode ? ` · #${row.errorCode}` : ""}
                   </span>
                 )}
               </div>
