@@ -267,7 +267,8 @@ export default function MandateConsolePage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const demoMenuRef = useRef<HTMLDivElement>(null);
 
-  // Owner admin drawer
+  // Owner admin drawer & collapsible attack tests
+  const [showMoreAttacks, setShowMoreAttacks] = useState(false);
   const [ownerOpen, setOwnerOpen] = useState(false);
   const [ownerTokenInput, setOwnerTokenInput] = useState("");
   const [ownerAuthError, setOwnerAuthError] = useState<string | null>(null);
@@ -626,6 +627,8 @@ export default function MandateConsolePage() {
 
   const allowedTests = PAYOUT_TESTS.filter((t) => t.group === "allowed");
   const diversionTests = PAYOUT_TESTS.filter((t) => t.group === "diversion");
+  const primaryDiversionTests = diversionTests.slice(0, 3);
+  const moreDiversionTests = diversionTests.slice(3);
   const primaryTest = allowedTests[0];
   const secondaryTest = diversionTests[0];
 
@@ -983,12 +986,12 @@ export default function MandateConsolePage() {
                 })}
               </div>
 
-              {/* Group 2: Diversion attempts */}
+              {/* Group 2: Diversion attempts (first 3 visible, rest collapsible) */}
               <div className="border-y border-zinc-200 bg-zinc-50 px-4 py-2 text-xs font-medium text-zinc-600">
                 Diversion attempts
               </div>
               <div className="divide-y divide-zinc-200">
-                {diversionTests.map((t) => {
+                {primaryDiversionTests.map((t) => {
                   const isBusy = busyId === t.id;
                   return (
                     <div
@@ -1007,15 +1010,60 @@ export default function MandateConsolePage() {
                         onClick={() => void runTestRow(t)}
                         className="inline-flex h-9 shrink-0 items-center justify-center rounded-md border border-zinc-300 bg-white px-3.5 text-sm font-medium text-[#111827] transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        {isBusy
-                          ? "Testing..."
-                          : t.isAgentFlow
-                            ? "Run agent payment"
-                            : "Test rule"}
+                        {isBusy ? "Testing..." : "Test rule"}
                       </button>
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Collapsible More attack tests */}
+              <div className="border-t border-zinc-200 bg-zinc-50/70">
+                <button
+                  type="button"
+                  onClick={() => setShowMoreAttacks((v) => !v)}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100"
+                >
+                  <span>More attack tests ({moreDiversionTests.length})</span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-zinc-500 transition-transform ${
+                      showMoreAttacks ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {showMoreAttacks && (
+                  <div className="divide-y divide-zinc-200 border-t border-zinc-200 bg-white">
+                    {moreDiversionTests.map((t) => {
+                      const isBusy = busyId === t.id;
+                      return (
+                        <div
+                          key={t.id}
+                          className="flex flex-col justify-between gap-3 px-4 py-3.5 sm:flex-row sm:items-center"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-base font-medium text-[#111827]">{t.label}</div>
+                            <div className="mt-0.5 text-sm text-zinc-600">
+                              {t.detail} ·{" "}
+                              <span className="text-zinc-500">{t.expectedOutcome}</span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!payoutAvailable || busyId !== null}
+                            onClick={() => void runTestRow(t)}
+                            className="inline-flex h-9 shrink-0 items-center justify-center rounded-md border border-zinc-300 bg-white px-3.5 text-sm font-medium text-[#111827] transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {isBusy
+                              ? "Testing..."
+                              : t.isAgentFlow
+                                ? "Run agent payment"
+                                : "Test rule"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1087,8 +1135,8 @@ export default function MandateConsolePage() {
                       </div>
                       {activeVerdict.errorCode !== null && (
                         <div className="flex justify-between gap-4 py-2">
-                          <dt className="text-zinc-500">Error code</dt>
-                          <dd className="font-mono text-xs text-zinc-700">
+                          <dt className="text-zinc-500">Diagnostic code</dt>
+                          <dd className="font-mono text-xs text-zinc-500">
                             #{activeVerdict.errorCode}
                           </dd>
                         </div>
@@ -1205,6 +1253,83 @@ export default function MandateConsolePage() {
                   )}
                 </div>
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section id="how-it-works" className="mt-14 border-t border-zinc-200 pt-10">
+          <h2 className="text-2xl font-semibold tracking-tight text-[#111827]">How it works</h2>
+
+          {/* Simple 3-step visual */}
+          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="rounded-lg border border-zinc-200 bg-white p-5">
+              <div className="font-mono text-xs text-zinc-500">01</div>
+              <h3 className="mt-2 text-base font-semibold text-[#111827]">
+                Operator proposes payment
+              </h3>
+              <p className="mt-1 text-sm text-zinc-600">
+                A finance officer or automated agent signs a token transfer against the treasury
+                smart account.
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white p-5">
+              <div className="font-mono text-xs text-zinc-500">02</div>
+              <h3 className="mt-2 text-base font-semibold text-[#111827]">
+                Soroban checks pre-committed mandate
+              </h3>
+              <p className="mt-1 text-sm text-zinc-600">
+                The contract verifies recipient whitelist, per-payment cap, 24-hour budget, expiry
+                and transfer-only scope.
+              </p>
+            </div>
+            <div className="rounded-lg border border-zinc-200 bg-white p-5">
+              <div className="font-mono text-xs text-zinc-500">03</div>
+              <h3 className="mt-2 text-base font-semibold text-[#111827]">
+                Funds settle or stop before moving
+              </h3>
+              <p className="mt-1 text-sm text-zinc-600">
+                Approved supplier payouts settle on Stellar. Changed addresses, inflated invoices or
+                revoked keys fail before settlement.
+              </p>
+            </div>
+          </div>
+
+          {/* Short sections: Why cells, Proof, Limitations */}
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            <div>
+              <h3 className="text-base font-semibold text-[#111827]">Why isolated cells</h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
+                Organisations run separate treasury cells per department or programme — such as
+                Supplier Payments and Contractor Payroll — so a compromised operator or kill switch
+                in one cell cannot reach funds in another.
+              </p>
+              <Link
+                href="/passport"
+                className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-[#1d4ed8] hover:underline"
+              >
+                Inspect Treasury Cells
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div>
+              <h3 className="text-base font-semibold text-[#111827]">Proof and tests</h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
+                Verified by 13 Soroban contract unit tests, HTTP authentication and replay tests,
+                and two isolated smart-account cells deployed on Stellar Testnet via MandateFactory
+                and indexed in MandateRegistry.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-base font-semibold text-[#111827]">Honest limitations</h3>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
+                Runs on Stellar Testnet using Mock USDC (not Circle USDC). Contracts are unaudited.
+                Owner-key custody and off-chain supplier verification remain the organisation&apos;s
+                responsibility. Confidential payout amounts (Mandate Veil) are roadmap pending
+                v0.8.0 TypeScript prover alignment.
+              </p>
             </div>
           </div>
         </section>
@@ -1380,83 +1505,6 @@ export default function MandateConsolePage() {
               )}
             </div>
           )}
-        </section>
-
-        {/* How it works */}
-        <section id="how-it-works" className="mt-14 border-t border-zinc-200 pt-10">
-          <h2 className="text-2xl font-semibold tracking-tight text-[#111827]">How it works</h2>
-
-          {/* Simple 3-step visual */}
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="rounded-lg border border-zinc-200 bg-white p-5">
-              <div className="font-mono text-xs text-zinc-500">01</div>
-              <h3 className="mt-2 text-base font-semibold text-[#111827]">
-                Operator proposes payment
-              </h3>
-              <p className="mt-1 text-sm text-zinc-600">
-                A finance officer or automated agent signs a token transfer against the treasury
-                smart account.
-              </p>
-            </div>
-            <div className="rounded-lg border border-zinc-200 bg-white p-5">
-              <div className="font-mono text-xs text-zinc-500">02</div>
-              <h3 className="mt-2 text-base font-semibold text-[#111827]">
-                Soroban checks pre-committed mandate
-              </h3>
-              <p className="mt-1 text-sm text-zinc-600">
-                The contract verifies recipient whitelist, per-payment cap, 24-hour budget, expiry
-                and transfer-only scope.
-              </p>
-            </div>
-            <div className="rounded-lg border border-zinc-200 bg-white p-5">
-              <div className="font-mono text-xs text-zinc-500">03</div>
-              <h3 className="mt-2 text-base font-semibold text-[#111827]">
-                Funds settle or stop before moving
-              </h3>
-              <p className="mt-1 text-sm text-zinc-600">
-                Approved supplier payouts settle on Stellar. Changed addresses, inflated invoices or
-                revoked keys fail before settlement.
-              </p>
-            </div>
-          </div>
-
-          {/* Short sections: Why cells, Proof, Limitations */}
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-            <div>
-              <h3 className="text-base font-semibold text-[#111827]">Why isolated cells</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                Organisations run separate treasury cells per department or programme — such as
-                Supplier Payments and Contractor Payroll — so a compromised operator or kill switch
-                in one cell cannot reach funds in another.
-              </p>
-              <Link
-                href="/passport"
-                className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-[#1d4ed8] hover:underline"
-              >
-                Inspect Treasury Cells
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            <div>
-              <h3 className="text-base font-semibold text-[#111827]">Proof and tests</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                Verified by 13 Soroban contract unit tests, HTTP authentication and replay tests,
-                and two isolated smart-account cells deployed on Stellar Testnet via MandateFactory
-                and indexed in MandateRegistry.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="text-base font-semibold text-[#111827]">Honest limitations</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-                Runs on Stellar Testnet using Mock USDC (not Circle USDC). Contracts are unaudited.
-                Owner-key custody and off-chain supplier verification remain the organisation&apos;s
-                responsibility. Confidential payout amounts (Mandate Veil) are roadmap pending
-                v0.8.0 TypeScript prover alignment.
-              </p>
-            </div>
-          </div>
         </section>
 
         {/* Footer */}

@@ -171,41 +171,47 @@ export async function getReadOnlyStatus() {
   let agentStatus: "Active" | "Revoked" | "Expired" = "Revoked";
 
   try {
-    const rules = await readOnly<
-      Array<{ id: number; name?: string; valid_until?: number | null }>
-    >(cfg.smartAccountId, "get_context_rules", [
-      xdr.ScVal.scvVec([
-        xdr.ScVal.scvSymbol("CallContract"),
-        new Address(cfg.tokenId).toScVal(),
-      ]),
-    ]);
-    const preferred =
-      rules.find((r) => r.name === "agent") || rules[rules.length - 1] || null;
-    if (preferred) {
-      activeRuleId = Number(preferred.id);
-      const st = await readOnly<{
-        max_per_tx: bigint;
-        max_per_period: bigint;
-        period_ledgers: number;
-        spent_in_window: bigint;
-        window_start_ledger: number;
-        allowed_recipients: string[];
-        valid_until?: number | null;
-        revoked: boolean;
-      }>(cfg.policyId, "get_policy_state", [
+    const count = await readOnly<number>(cfg.smartAccountId, "get_context_rules_count", []);
+    if (count && count > 1) {
+      let preferredId: number | null = null;
+      let fallbackId: number | null = null;
+      for (let id = Math.min(count + 15, 50); id >= 1; id--) {
+        try {
+          const rule = await readOnly<{ id: number; name?: string }>(
+            cfg.smartAccountId,
+            "get_context_rule",
+            [xdr.ScVal.scvU32(id)]
+          );
+          if (rule?.name === "agent") {
+            preferredId = Number(rule.id);
+            break;
+          }
+          if (fallbackId === null && rule?.name && rule.name !== "owner") {
+            fallbackId = Number(rule.id);
+          }
+        } catch {
+          // removed rule id
+        }
+      }
+      activeRuleId = preferredId ?? fallbackId;
+    }
+
+    if (activeRuleId !== null) {
+      const st = await readOnly<Record<string, unknown>>(cfg.policyId, "get_policy_state", [
         new Address(cfg.smartAccountId).toScVal(),
-        nativeToScVal(activeRuleId, { type: "u32" }),
+        xdr.ScVal.scvU32(activeRuleId),
       ]);
-      const windowExpired = currentLedger >= Number(st.window_start_ledger) + Number(st.period_ledgers);
-      const spent = windowExpired ? 0n : BigInt(st.spent_in_window);
-      const maxPer = BigInt(st.max_per_period);
-      const remaining = maxPer > spent ? maxPer - spent : 0n;
+      const maxPerTx = BigInt(st.max_per_tx as bigint | number | string);
+      const maxPer = BigInt(st.max_per_period as bigint | number | string);
+      const spent = BigInt(st.spent_in_window as bigint | number | string);
+      const remaining = BigInt(st.remaining_in_window as bigint | number | string);
       const validUntil = st.valid_until != null ? Number(st.valid_until) : null;
-      const isExpired = validUntil !== null && currentLedger > validUntil;
-      agentStatus = st.revoked ? "Revoked" : isExpired ? "Expired" : "Active";
+      const isExpired = Boolean(st.is_expired);
+      const revoked = Boolean(st.revoked);
+      agentStatus = revoked ? "Revoked" : isExpired ? "Expired" : "Active";
       policy = {
-        maxPerTx: formatUsdc(BigInt(st.max_per_tx)),
-        maxPerTxUsdc: Number(BigInt(st.max_per_tx)) / 10_000_000,
+        maxPerTx: formatUsdc(maxPerTx),
+        maxPerTxUsdc: Number(maxPerTx) / 10_000_000,
         maxPerPeriod: formatUsdc(maxPer),
         maxPerPeriodUsdc: Number(maxPer) / 10_000_000,
         periodLedgers: Number(st.period_ledgers),
@@ -213,9 +219,9 @@ export async function getReadOnlyStatus() {
         remainingInWindow: formatUsdc(remaining),
         spentStroops: spent.toString(),
         maxPeriodStroops: maxPer.toString(),
-        allowedRecipients: (st.allowed_recipients || []).map(String),
+        allowedRecipients: ((st.allowed_recipients as string[]) || []).map(String),
         validUntil,
-        revoked: Boolean(st.revoked),
+        revoked,
         isExpired,
       };
     }

@@ -99,6 +99,11 @@ export async function GET() {
     return NextResponse.json({
       network: "Stellar Testnet",
       currentLedger: latestLedger.sequence,
+      sharedOwner: {
+        address: "GAFNURGO6IOKWY6DA5AHJJAWAUEIM7NDITSMLLQEAVSSDPRWPQMKRB7M",
+        explorerUrl:
+          "https://stellar.expert/explorer/testnet/account/GAFNURGO6IOKWY6DA5AHJJAWAUEIM7NDITSMLLQEAVSSDPRWPQMKRB7M",
+      },
       registry: {
         contractId: REGISTRY_ID,
         explorerUrl: `${EXPLORER_CONTRACT}/${REGISTRY_ID}`,

@@ -24,6 +24,7 @@ interface CellView {
 interface CellsResponse {
   network: string;
   currentLedger: number;
+  sharedOwner?: { address: string; explorerUrl: string };
   registry: { contractId: string; explorerUrl: string; wasmHash: string };
   factory: { contractId: string; explorerUrl: string; wasmHash: string };
   accountWasmHash: string;
@@ -33,23 +34,40 @@ interface CellsResponse {
 
 const TX_EVIDENCE = [
   {
+    cell: "Supplier Payments",
+    event: "Cell deployed",
+    detail: "Supplier Payments smart account deployed and registered",
+    hash: "c4669a705c15b3fa81ddaee2b24be35011f5faec56cc30a520a52d6ba37a4eb7",
+  },
+  {
+    cell: "Supplier Payments",
+    event: "Supplier payout",
+    detail: "0.50 Mock USDC settled to verified supplier within mandate caps",
+    hash: "d1f24939ecfa1f9fa1e996956fd93e447bf8025a8e76042879f64cbb9d99168e",
+  },
+  {
+    cell: "Contractor Payroll",
     event: "Cell created",
-    detail: "Contractor Payroll cell deployed via MandateFactory and indexed in Registry",
+    detail: "Deployed via MandateFactory and indexed in MandateRegistry",
     hash: "2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83",
   },
   {
+    cell: "Contractor Payroll",
     event: "Cell funded",
-    detail: "250.00 Mock USDC minted to Contractor Payroll cell",
+    detail: "250.00 Mock USDC minted to isolated Contractor Payroll cell",
     hash: "3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f",
   },
   {
+    cell: "Contractor Payroll",
     event: "Contractor payout",
-    detail: "0.50 Mock USDC settled from Contractor Payroll cell to verified contractor",
+    detail: "0.50 Mock USDC settled to verified contractor",
     hash: "8deac8c633110a6a1f4459e2525a9cde544944236614107c10bde46d59a1f4bc",
   },
   {
+    cell: "Cross-cell boundary",
     event: "Cross-cell rejection",
-    detail: "Supplier Payments operator blocked from spending Contractor Payroll cell (#3016)",
+    detail:
+      "Supplier Payments operator blocked from spending Contractor Payroll cell — stopped during Soroban preflight simulation before any transaction was submitted or funds moved",
     hash: null,
   },
 ];
@@ -116,6 +134,12 @@ export default function TreasuryCellsPage() {
     return cell.label;
   };
 
+  const ownerAddr =
+    data?.sharedOwner?.address || "GAFNURGO6IOKWY6DA5AHJJAWAUEIM7NDITSMLLQEAVSSDPRWPQMKRB7M";
+  const ownerExplorer =
+    data?.sharedOwner?.explorerUrl ||
+    `https://stellar.expert/explorer/testnet/account/${ownerAddr}`;
+
   return (
     <div className="min-h-screen bg-[#fafaf9] text-[#111827]">
       {/* Consistent 56px Header */}
@@ -168,10 +192,9 @@ export default function TreasuryCellsPage() {
       </header>
 
       <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
-        {/* Heading */}
+        {/* Heading (removed Mandate Passport eyebrow) */}
         <section className="border-b border-zinc-200 pb-6">
-          <p className="text-sm text-zinc-500">Mandate Passport</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#111827] sm:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-[#111827] sm:text-4xl">
             Treasury Cells — Isolation Proof
           </h1>
           <p className="mt-3 max-w-2xl text-base leading-relaxed text-zinc-600">
@@ -180,16 +203,36 @@ export default function TreasuryCellsPage() {
           </p>
         </section>
 
-        {/* Shared Owner & Registry Summary (Shown once above both cells) */}
+        {/* Shared Owner & Registry Summary */}
         <section className="mt-6 rounded-lg border border-zinc-200 bg-white px-5 py-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
               <div className="text-xs text-zinc-500">Shared organisation owner</div>
-              <div className="mt-1 text-sm font-medium text-[#111827]">
-                Acme Treasury (Rule #0 on both cells)
+              <div className="mt-1 flex items-center gap-2">
+                <a
+                  href={ownerExplorer}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-xs text-[#1d4ed8] hover:underline"
+                >
+                  {shortAddr(ownerAddr)}
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => copyAddr("shared-owner", ownerAddr)}
+                  aria-label="Copy shared owner address"
+                  className="text-zinc-400 hover:text-zinc-700"
+                >
+                  {copiedKey === "shared-owner" ? (
+                    <Check className="h-3.5 w-3.5 text-[#15803d]" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
               </div>
               <div className="mt-0.5 text-xs text-zinc-600">
-                Retains unrestricted custody and independent kill switches per cell.
+                Unrestricted owner rule (#0) on both cells with independent kill switches.
               </div>
             </div>
 
@@ -290,7 +333,7 @@ export default function TreasuryCellsPage() {
                   <div className="flex items-start justify-between gap-4 border-b border-zinc-200 pb-4">
                     <div>
                       <div className="text-xs text-zinc-500">
-                        Cell {index === 0 ? "A" : "B"} · Auditor #{cell.auditorId}
+                        Cell {index === 0 ? "A" : "B"} · Isolated smart account
                       </div>
                       <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#111827]">
                         {displayName(cell)}
@@ -416,7 +459,7 @@ export default function TreasuryCellsPage() {
               </div>
             </div>
 
-            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-red-300 bg-white/80 p-4 text-center text-sm">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-zinc-300 bg-white/90 p-4 text-center text-sm">
               <div className="flex items-center gap-1.5 font-medium text-[#b91c1c]">
                 <X className="h-4 w-4" />
                 <span>Cell A operator cannot spend Cell B</span>
@@ -425,7 +468,7 @@ export default function TreasuryCellsPage() {
                 <X className="h-4 w-4" />
                 <span>Cell B operator cannot spend Cell A</span>
               </div>
-              <div className="font-mono text-xs text-zinc-500">Blocked with #3016</div>
+              <div className="font-mono text-xs text-zinc-500">Diagnostic code #3016</div>
             </div>
 
             <div className="rounded-md border border-zinc-200 bg-white p-4">
@@ -438,7 +481,7 @@ export default function TreasuryCellsPage() {
           </div>
         </section>
 
-        {/* Transaction Evidence Labelled by Event */}
+        {/* Transaction Evidence (Supplier Payments + Contractor Payroll) */}
         <section className="mt-8 rounded-lg border border-zinc-200 bg-white">
           <div className="border-b border-zinc-200 px-5 py-4">
             <h2 className="text-lg font-semibold text-[#111827]">Testnet transaction evidence</h2>
@@ -446,12 +489,14 @@ export default function TreasuryCellsPage() {
           <div className="divide-y divide-zinc-200">
             {TX_EVIDENCE.map((row) => (
               <div
-                key={row.event}
+                key={`${row.cell}-${row.event}`}
                 className="flex flex-col justify-between gap-2 px-5 py-3.5 text-sm sm:flex-row sm:items-center"
               >
-                <div>
-                  <span className="font-medium text-[#111827]">{row.event}</span>
-                  <span className="ml-2 text-zinc-600">{row.detail}</span>
+                <div className="min-w-0">
+                  <span className="font-medium text-[#111827]">{row.cell}</span>
+                  <span className="mx-1.5 text-zinc-400">·</span>
+                  <span className="font-medium text-zinc-800">{row.event}:</span>{" "}
+                  <span className="text-zinc-600">{row.detail}</span>
                 </div>
                 {row.hash ? (
                   <a
@@ -464,8 +509,8 @@ export default function TreasuryCellsPage() {
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </a>
                 ) : (
-                  <span className="shrink-0 font-mono text-xs text-[#b91c1c]">
-                    Preflight rejection
+                  <span className="shrink-0 font-mono text-xs text-zinc-500">
+                    Preflight block (no tx hash)
                   </span>
                 )}
               </div>
@@ -473,16 +518,11 @@ export default function TreasuryCellsPage() {
           </div>
         </section>
 
-        {/* Honest Privacy & Roadmap Note */}
-        <section className="mt-8 rounded-lg border border-amber-200 bg-amber-50/70 p-5 text-sm text-amber-950">
-          <h2 className="font-semibold">Privacy scope and Veil roadmap</h2>
-          <p className="mt-1.5 leading-relaxed">
-            Both cells currently operate in public Mandate mode on Stellar Testnet using Mock USDC
-            (not Circle USDC). Sender, recipient, amount and timing are publicly visible on the
-            ledger. Confidential payout amounts (Mandate Veil using OpenZeppelin{" "}
-            <span className="font-mono text-xs">stellar-confidential v0.8.0</span>) are on the
-            roadmap pending upstream TypeScript prover circuit alignment.
-          </p>
+        {/* Shortened Privacy & Veil Roadmap Note */}
+        <section className="mt-8 rounded-lg border border-amber-200 bg-amber-50/70 px-5 py-4 text-sm text-amber-950">
+          <strong className="font-semibold">Privacy scope:</strong> Amounts are public on Stellar
+          Testnet (Mock USDC). Confidential payout amounts (Mandate Veil) are roadmap pending
+          upstream v0.8.0 prover circuit alignment.
         </section>
       </main>
     </div>
