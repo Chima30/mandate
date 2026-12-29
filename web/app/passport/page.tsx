@@ -2,17 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  CheckCircle2,
-  Layers,
-  Lock,
-  RefreshCw,
-  Shield,
-  ShieldCheck,
-  AlertTriangle,
-} from "lucide-react";
+import { ArrowUpRight, Check, Copy, RefreshCw, X } from "lucide-react";
 
 interface CellView {
   cellId: string;
@@ -41,14 +31,63 @@ interface CellsResponse {
   error?: string;
 }
 
+const TX_EVIDENCE = [
+  {
+    event: "Cell created",
+    detail: "Contractor Payroll cell deployed via MandateFactory and indexed in Registry",
+    hash: "2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83",
+  },
+  {
+    event: "Cell funded",
+    detail: "250.00 Mock USDC minted to Contractor Payroll cell",
+    hash: "3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f",
+  },
+  {
+    event: "Contractor payout",
+    detail: "0.50 Mock USDC settled from Contractor Payroll cell to verified contractor",
+    hash: "8deac8c633110a6a1f4459e2525a9cde544944236614107c10bde46d59a1f4bc",
+  },
+  {
+    event: "Cross-cell rejection",
+    detail: "Supplier Payments operator blocked from spending Contractor Payroll cell (#3016)",
+    hash: null,
+  },
+];
+
 function shortAddr(addr: string) {
   if (!addr || addr.length < 16) return addr;
   return `${addr.slice(0, 8)}...${addr.slice(-6)}`;
 }
 
-export default function MandatePassportPage() {
+function MandateSealMark({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 28 28" fill="none" aria-hidden="true" className={className}>
+      <path
+        d="M14 2.5L23.5 7.5V20.5L14 25.5L4.5 20.5V7.5L14 2.5Z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+      />
+      <path
+        d="M14 6.5L20 9.75V18.25L14 21.5L8 18.25V9.75L14 6.5Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeOpacity="0.45"
+      />
+      <path
+        d="M10.75 14.25L13 16.5L17.5 11.75"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export default function TreasuryCellsPage() {
   const [data, setData] = useState<CellsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -65,276 +104,385 @@ export default function MandatePassportPage() {
     void load();
   }, []);
 
+  const copyAddr = (key: string, value: string) => {
+    void navigator.clipboard.writeText(value);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  const displayName = (cell: CellView) => {
+    if (cell.cellId === "supplier") return "Supplier Payments";
+    if (cell.cellId === "payroll") return "Contractor Payroll";
+    return cell.label;
+  };
+
   return (
-    <div className="min-h-screen bg-[#fafafa] text-zinc-900">
-      <header className="sticky top-0 z-20 border-b border-zinc-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Payout Console
+    <div className="min-h-screen bg-[#fafaf9] text-[#111827]">
+      {/* Consistent 56px Header */}
+      <header className="sticky top-0 z-30 h-14 border-b border-zinc-200 bg-[#fafaf9]/95 backdrop-blur">
+        <div className="mx-auto flex h-full max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-6">
+            <Link href="/" className="flex items-center gap-2 text-[#111827]">
+              <MandateSealMark className="h-5 w-5 text-[#1d4ed8]" />
+              <span className="text-base font-semibold tracking-tight">Mandate</span>
             </Link>
-            <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 text-white">
-                <Shield className="h-4 w-4" />
-              </div>
-              <div>
-                <h1 className="text-sm font-semibold tracking-tight text-zinc-900">
-                  Mandate Passport
-                </h1>
-                <p className="text-[11px] text-zinc-500">
-                  Public On-Chain Cell Proof &amp; Isolation Registry
-                </p>
-              </div>
-            </div>
+
+            <nav className="flex items-center gap-5 text-sm">
+              <Link href="/" className="text-zinc-600 transition-colors hover:text-[#111827]">
+                Console
+              </Link>
+              <Link href="/passport" className="font-medium text-[#111827]">
+                Treasury Cells
+              </Link>
+              <Link
+                href="/#how-it-works"
+                className="hidden text-zinc-600 transition-colors hover:text-[#111827] sm:inline"
+              >
+                How it works
+              </Link>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             {data && !data.error && (
-              <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] text-emerald-700 sm:inline-flex">
-                Stellar Testnet · Ledger #{data.currentLedger.toLocaleString()}
-              </span>
+              <div className="hidden items-center gap-1.5 text-xs text-zinc-600 sm:flex">
+                <span className="h-2 w-2 rounded-full bg-[#15803d]" />
+                <span>Stellar Testnet</span>
+                <span className="font-mono text-zinc-500">
+                  #{data.currentLedger.toLocaleString()}
+                </span>
+              </div>
             )}
             <button
+              type="button"
               onClick={() => void load()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+              title={loading ? "Refreshing treasury cells" : "Refresh treasury cells"}
+              aria-label="Refresh treasury cells"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-              Refresh
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        {/* Summary & Architecture Banner */}
-        <section className="rounded-xl border border-zinc-200 bg-white p-5">
-          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                <Layers className="h-3.5 w-3.5" />
-                Isolated Multi-Cell Treasury Architecture
-              </div>
-              <h2 className="text-lg font-semibold tracking-tight text-zinc-900">
-                One Contract Cell per Treasury Purpose — Never a Shared Vault
-              </h2>
-              <p className="max-w-3xl text-sm text-zinc-600">
-                Every organisation cell deployed by <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs">MandateFactory</code> is an isolated OpenZeppelin{" "}
-                <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs">stellar-accounts v0.8.0</code>{" "}
-                smart account with its own balance, operator keys, verified recipient list, caps, and kill switch — indexed on-chain by{" "}
-                <code className="rounded bg-zinc-100 px-1 py-0.5 font-mono text-xs">MandateRegistry</code>.
-              </p>
-            </div>
-          </div>
-
-          {data && !data.error && (
-            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-zinc-100 pt-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  MandateRegistry
-                </div>
-                <a
-                  href={data.registry.explorerUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-zinc-900 hover:text-emerald-700"
-                >
-                  {shortAddr(data.registry.contractId)}
-                  <ArrowUpRight className="h-3 w-3" />
-                </a>
-                <div className="mt-1 font-mono text-[10px] text-zinc-500">
-                  WASM: {data.registry.wasmHash.slice(0, 14)}...
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  MandateFactory
-                </div>
-                <a
-                  href={data.factory.explorerUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 font-mono text-xs text-zinc-900 hover:text-emerald-700"
-                >
-                  {shortAddr(data.factory.contractId)}
-                  <ArrowUpRight className="h-3 w-3" />
-                </a>
-                <div className="mt-1 font-mono text-[10px] text-zinc-500">
-                  WASM: {data.factory.wasmHash.slice(0, 14)}...
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-zinc-200 bg-zinc-50/70 p-3">
-                <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                  MandateAccount Template
-                </div>
-                <div className="mt-1 font-mono text-xs text-zinc-900">
-                  {data.accountWasmHash.slice(0, 16)}...
-                </div>
-                <div className="mt-1 text-[11px] text-zinc-500">
-                  {data.cells.length} isolated Testnet cells registered
-                </div>
-              </div>
-            </div>
-          )}
+      <main className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
+        {/* Heading */}
+        <section className="border-b border-zinc-200 pb-6">
+          <p className="text-sm text-zinc-500">Mandate Passport</p>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-[#111827] sm:text-4xl">
+            Treasury Cells — Isolation Proof
+          </h1>
+          <p className="mt-3 max-w-2xl text-base leading-relaxed text-zinc-600">
+            Each department holds its own smart-account contract, balance, operator keys and
+            approved payees. A compromised operator or kill switch in one cell cannot touch another.
+          </p>
         </section>
 
-        {/* Registered Cells Grid */}
-        {loading && !data ? (
-          <div className="rounded-xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500">
-            Querying MandateRegistry::list_cells() on Stellar Testnet...
+        {/* Shared Owner & Registry Summary (Shown once above both cells) */}
+        <section className="mt-6 rounded-lg border border-zinc-200 bg-white px-5 py-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <div className="text-xs text-zinc-500">Shared organisation owner</div>
+              <div className="mt-1 text-sm font-medium text-[#111827]">
+                Acme Treasury (Rule #0 on both cells)
+              </div>
+              <div className="mt-0.5 text-xs text-zinc-600">
+                Retains unrestricted custody and independent kill switches per cell.
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs text-zinc-500">On-chain registry</div>
+              {data && !data.error ? (
+                <div className="mt-1 flex items-center gap-2">
+                  <a
+                    href={data.registry.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs text-[#1d4ed8] hover:underline"
+                  >
+                    {shortAddr(data.registry.contractId)}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => copyAddr("registry", data.registry.contractId)}
+                    aria-label="Copy registry address"
+                    className="text-zinc-400 hover:text-zinc-700"
+                  >
+                    {copiedKey === "registry" ? (
+                      <Check className="h-3.5 w-3.5 text-[#15803d]" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 text-sm text-zinc-500">Loading...</div>
+              )}
+              <div className="mt-0.5 text-xs text-zinc-600">
+                Public directory indexing every cell deployed for the organisation.
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs text-zinc-500">Cell factory</div>
+              {data && !data.error ? (
+                <div className="mt-1 flex items-center gap-2">
+                  <a
+                    href={data.factory.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-mono text-xs text-[#1d4ed8] hover:underline"
+                  >
+                    {shortAddr(data.factory.contractId)}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => copyAddr("factory", data.factory.contractId)}
+                    aria-label="Copy factory address"
+                    className="text-zinc-400 hover:text-zinc-700"
+                  >
+                    {copiedKey === "factory" ? (
+                      <Check className="h-3.5 w-3.5 text-[#15803d]" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 text-sm text-zinc-500">Loading...</div>
+              )}
+              <div className="mt-0.5 text-xs text-zinc-600">
+                Deploys isolated smart accounts from the verified template WASM.
+              </div>
+            </div>
           </div>
-        ) : data?.error ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-            {data.error}
-          </div>
-        ) : (
-          <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {data?.cells.map((cell) => (
-              <div
-                key={cell.cellId}
-                className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-5"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
+        </section>
+
+        {/* Two Isolated Cell Cards */}
+        <section className="mt-6">
+          {loading && !data ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {[0, 1].map((idx) => (
+                <div
+                  key={idx}
+                  className="rounded-lg border border-zinc-200 bg-white p-6 text-sm text-zinc-500"
+                >
+                  Loading treasury cells...
+                </div>
+              ))}
+            </div>
+          ) : data?.error ? (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+              Unable to load treasury cells right now. Please refresh in a moment.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {data?.cells.map((cell, index) => (
+                <article
+                  key={cell.cellId}
+                  className="rounded-lg border border-zinc-200 bg-white p-6"
+                >
+                  <div className="flex items-start justify-between gap-4 border-b border-zinc-200 pb-4">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] uppercase text-white">
-                          {cell.orgId}/{cell.cellId}
-                        </span>
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                          Auditor #{cell.auditorId}
-                        </span>
+                      <div className="text-xs text-zinc-500">
+                        Cell {index === 0 ? "A" : "B"} · Auditor #{cell.auditorId}
                       </div>
-                      <h3 className="mt-2 text-base font-semibold text-zinc-900">
-                        {cell.label}
-                      </h3>
+                      <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#111827]">
+                        {displayName(cell)}
+                      </h2>
                     </div>
                     <div className="text-right">
-                      <div className="font-mono text-lg font-semibold text-zinc-900">
+                      <div className="text-xl font-semibold text-[#111827]">
                         {cell.balanceUsdc}
                       </div>
-                      <div className="text-[11px] text-zinc-500">Mock USDC (testnet)</div>
+                      <div className="text-xs text-zinc-500">Mock USDC</div>
                     </div>
                   </div>
 
-                  <dl className="mt-4 space-y-2 border-t border-zinc-100 pt-3 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-zinc-500">Cell Smart Account</dt>
-                      <dd>
+                  <dl className="mt-4 divide-y divide-zinc-100 text-sm">
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-zinc-500">Status</dt>
+                      <dd className="font-medium text-[#15803d]">Active · Transfer-only</dd>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-zinc-500">Smart account</dt>
+                      <dd className="flex items-center gap-2">
                         <a
                           href={cell.accountExplorerUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-mono text-zinc-900 hover:text-emerald-700"
+                          className="inline-flex items-center gap-1 font-mono text-xs text-[#1d4ed8] hover:underline"
                         >
                           {shortAddr(cell.accountAddress)}
-                          <ArrowUpRight className="h-3 w-3" />
+                          <ArrowUpRight className="h-3.5 w-3.5" />
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => copyAddr(`acct-${cell.cellId}`, cell.accountAddress)}
+                          aria-label={`Copy ${displayName(cell)} contract address`}
+                          className="text-zinc-400 hover:text-zinc-700"
+                        >
+                          {copiedKey === `acct-${cell.cellId}` ? (
+                            <Check className="h-3.5 w-3.5 text-[#15803d]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-zinc-500">MandatePolicy</dt>
-                      <dd>
+
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-zinc-500">Policy contract</dt>
+                      <dd className="flex items-center gap-2">
                         <a
                           href={cell.policyExplorerUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-mono text-zinc-700 hover:text-emerald-700"
+                          className="inline-flex items-center gap-1 font-mono text-xs text-zinc-700 hover:text-[#1d4ed8] hover:underline"
                         >
                           {shortAddr(cell.policyAddress)}
-                          <ArrowUpRight className="h-3 w-3" />
+                          <ArrowUpRight className="h-3.5 w-3.5" />
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => copyAddr(`pol-${cell.cellId}`, cell.policyAddress)}
+                          aria-label="Copy policy address"
+                          className="text-zinc-400 hover:text-zinc-700"
+                        >
+                          {copiedKey === `pol-${cell.cellId}` ? (
+                            <Check className="h-3.5 w-3.5 text-[#15803d]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-zinc-500">Asset Contract</dt>
-                      <dd>
+
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-zinc-500">Token contract</dt>
+                      <dd className="flex items-center gap-2">
                         <a
                           href={cell.tokenExplorerUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 font-mono text-zinc-700 hover:text-emerald-700"
+                          className="inline-flex items-center gap-1 font-mono text-xs text-zinc-700 hover:text-[#1d4ed8] hover:underline"
                         >
                           {shortAddr(cell.tokenAddress)}
-                          <ArrowUpRight className="h-3 w-3" />
+                          <ArrowUpRight className="h-3.5 w-3.5" />
                         </a>
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-zinc-500">Registered Ledger</dt>
-                      <dd className="font-mono text-zinc-700">
+
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-zinc-500">Created ledger</dt>
+                      <dd className="font-mono text-xs text-zinc-700">
                         #{cell.createdAtLedger.toLocaleString()}
                       </dd>
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <dt className="text-zinc-500">Amount Visibility</dt>
-                      <dd className="font-medium text-zinc-700">
-                        {cell.confidentialMode
-                          ? "Confidential (ZK commitment)"
-                          : "Public SEP-41 (Testnet Mock USDC)"}
+
+                    <div className="flex items-center justify-between gap-3 py-2.5">
+                      <dt className="text-zinc-500">Amount visibility</dt>
+                      <dd className="text-zinc-700">
+                        {cell.confidentialMode ? "Confidential" : "Public (current Mandate mode)"}
                       </dd>
                     </div>
                   </dl>
-                </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
 
-                <div className="mt-4 flex items-center justify-between border-t border-zinc-100 pt-3 text-[11px] text-zinc-500">
-                  <span className="inline-flex items-center gap-1 text-emerald-700">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Isolated storage &amp; signers
-                  </span>
-                  <span className="font-mono">transfer-only</span>
+        {/* Isolation Diagram */}
+        <section className="mt-8 rounded-lg border border-zinc-200 bg-[#f4f4f5] p-6">
+          <h2 className="text-lg font-semibold text-[#111827]">Cross-cell isolation boundary</h2>
+          <p className="mt-1 text-sm text-zinc-600">
+            Soroban enforces signer keys per smart-account contract. Crossing the cell boundary
+            stops before settlement.
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 items-center gap-4 md:grid-cols-3">
+            <div className="rounded-md border border-zinc-200 bg-white p-4">
+              <div className="text-xs text-zinc-500">Cell A</div>
+              <div className="mt-1 text-base font-semibold text-[#111827]">Supplier Payments</div>
+              <div className="mt-1 text-sm text-zinc-600">
+                Operator A can only pay approved suppliers from Cell A.
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed border-red-300 bg-white/80 p-4 text-center text-sm">
+              <div className="flex items-center gap-1.5 font-medium text-[#b91c1c]">
+                <X className="h-4 w-4" />
+                <span>Cell A operator cannot spend Cell B</span>
+              </div>
+              <div className="flex items-center gap-1.5 font-medium text-[#b91c1c]">
+                <X className="h-4 w-4" />
+                <span>Cell B operator cannot spend Cell A</span>
+              </div>
+              <div className="font-mono text-xs text-zinc-500">Blocked with #3016</div>
+            </div>
+
+            <div className="rounded-md border border-zinc-200 bg-white p-4">
+              <div className="text-xs text-zinc-500">Cell B</div>
+              <div className="mt-1 text-base font-semibold text-[#111827]">Contractor Payroll</div>
+              <div className="mt-1 text-sm text-zinc-600">
+                Operator B can only pay approved contractors from Cell B.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Transaction Evidence Labelled by Event */}
+        <section className="mt-8 rounded-lg border border-zinc-200 bg-white">
+          <div className="border-b border-zinc-200 px-5 py-4">
+            <h2 className="text-lg font-semibold text-[#111827]">Testnet transaction evidence</h2>
+          </div>
+          <div className="divide-y divide-zinc-200">
+            {TX_EVIDENCE.map((row) => (
+              <div
+                key={row.event}
+                className="flex flex-col justify-between gap-2 px-5 py-3.5 text-sm sm:flex-row sm:items-center"
+              >
+                <div>
+                  <span className="font-medium text-[#111827]">{row.event}</span>
+                  <span className="ml-2 text-zinc-600">{row.detail}</span>
                 </div>
+                {row.hash ? (
+                  <a
+                    href={`https://stellar.expert/explorer/testnet/tx/${row.hash}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-[#1d4ed8] hover:underline"
+                  >
+                    {shortAddr(row.hash)}
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <span className="shrink-0 font-mono text-xs text-[#b91c1c]">
+                    Preflight rejection
+                  </span>
+                )}
               </div>
             ))}
-          </section>
-        )}
-
-        {/* Isolation Proofs & Honest Boundaries */}
-        <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="rounded-xl border border-zinc-200 bg-white p-5">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-              Verified Cell Isolation Properties
-            </h3>
-            <ul className="mt-3 space-y-2 text-xs text-zinc-600">
-              <li>
-                • <strong>Distinct Contract Addresses:</strong> Supplier Payments Cell and Contractor Payroll Cell are separate deployed <code className="font-mono">MandateAccount</code> contracts — zero shared balance pool.
-              </li>
-              <li>
-                • <strong>Cross-Cell Signer Blocking (#3016):</strong> Supplier operator key is rejected on-chain when attempting to authorize payouts on the Payroll Cell.
-              </li>
-              <li>
-                • <strong>Independent Kill Switches:</strong> Revoking an operator on Cell A immediately blocks Cell A while Cell B continues settling uninterrupted (proven in Soroban unit tests).
-              </li>
-              <li>
-                • <strong>On-Chain Discovery:</strong> Every cell address is publicly verifiable via <code className="font-mono">MandateRegistry::list_cells()</code>.
-              </li>
-            </ul>
           </div>
+        </section>
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-5">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-amber-950">
-              <AlertTriangle className="h-4 w-4 text-amber-700" />
-              Honest Scope, Privacy &amp; Veil Roadmap Disclosure
-            </h3>
-            <ul className="mt-3 space-y-2 text-xs text-amber-950/90">
-              <li>
-                • <strong>Public Testnet Amounts:</strong> Both live cells currently run in Public Mandate mode over <code className="font-mono">Mock USDC (testnet)</code> (not Circle USDC). Sender, recipient, amount, and timing are publicly visible on Stellar Testnet.
-              </li>
-              <li>
-                • <strong>Veil Confidential Token Spike Finding:</strong> OpenZeppelin <code className="font-mono">stellar-confidential 0.8.0</code> adds <code className="font-mono">r_tilde_aud_s</code> to transfer/withdraw/spender payloads, while the latest published npm prover SDK (<code className="font-mono">0.1.9</code>) ships pre-0.8.0 circuits without <code className="font-mono">r_tilde_aud_s</code> or <code className="font-mono">set_spender</code> circuits. Confidential amounts are therefore kept as a documented roadmap stretch rather than faked.
-              </li>
-              <li>
-                • <strong>Unaudited Testnet Prototype:</strong> Smart contracts are unaudited and not mainnet-ready. Owner key security and off-chain payee verification remain the organisation&apos;s responsibility.
-              </li>
-            </ul>
-          </div>
+        {/* Honest Privacy & Roadmap Note */}
+        <section className="mt-8 rounded-lg border border-amber-200 bg-amber-50/70 p-5 text-sm text-amber-950">
+          <h2 className="font-semibold">Privacy scope and Veil roadmap</h2>
+          <p className="mt-1.5 leading-relaxed">
+            Both cells currently operate in public Mandate mode on Stellar Testnet using Mock USDC
+            (not Circle USDC). Sender, recipient, amount and timing are publicly visible on the
+            ledger. Confidential payout amounts (Mandate Veil using OpenZeppelin{" "}
+            <span className="font-mono text-xs">stellar-confidential v0.8.0</span>) are on the
+            roadmap pending upstream TypeScript prover circuit alignment.
+          </p>
         </section>
       </main>
     </div>

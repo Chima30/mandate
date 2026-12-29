@@ -2,6 +2,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import dotenv from "dotenv";
 import {
+  Account,
   Address,
   BASE_FEE,
   Keypair,
@@ -63,28 +64,183 @@ export interface WebMandateConfig {
   periodLedgers: number;
 }
 
-export function getWebConfig(): WebMandateConfig {
-  const req = (k: string) => {
-    const v = process.env[k]?.trim();
-    if (!v) throw new Error(`Missing env var: ${k}`);
-    return v;
-  };
+export const PUBLIC_TESTNET_DEFAULTS = {
+  rpcUrl: "https://soroban-testnet.stellar.org",
+  networkPassphrase: "Test SDF Network ; September 2015",
+  smartAccountId: "CDFSDKZUGQJNRYOXYJZ5ZF3XE62OTIAHHFTWLLY4ASUEFULZJIQ726SM",
+  policyId: "CAQUD533DKC5WIZT6QZGGS4M5O4YYBMEGWVUMKCFQFLUJ4WII5ZUCNEH",
+  verifierId: "CCEG52BGU6M3D5MU3DJ2TXGJLUCT2WLK677FRXCXKUAQSPOLAYNWLHCP",
+  tokenId: "CBJGUWG4WVA7P7HDI7KVHRTDEHD67UBZ6CZMPI2XQGFNLG5CJ4JE6KA2",
+  merchantAddress: "GDMDLQKLR7RZEA7MUTUPJQNKZ6RS4VQZ5EBT3PJP5KLFET4W5CUQMTFX",
+  untrustedMerchantAddress: "GCWFYTRHDUB72E2YFOPXEVLNBD2OOIRXHQBBWJWJI4FGQ5PGUEYFYKYH",
+};
+
+export const DEGRADED_PAYOUT_MESSAGE =
+  "Live payout service unavailable. You can still inspect the treasury cells.";
+
+export function getPublicWebConfig() {
   return {
-    rpcUrl: process.env.STELLAR_RPC_URL?.trim() || "https://soroban-testnet.stellar.org",
+    rpcUrl: process.env.STELLAR_RPC_URL?.trim() || PUBLIC_TESTNET_DEFAULTS.rpcUrl,
     networkPassphrase:
-      process.env.STELLAR_NETWORK_PASSPHRASE?.trim() || "Test SDF Network ; September 2015",
-    smartAccountId: req("MANDATE_ACCOUNT_ID"),
-    policyId: req("MANDATE_POLICY_ID"),
-    verifierId: req("ED25519_VERIFIER_ID"),
-    tokenId: req("MOCK_USDC_ID"),
-    merchantAddress: req("MERCHANT_ADDRESS"),
-    untrustedMerchantAddress: req("UNTRUSTED_MERCHANT_ADDRESS"),
-    feePayerSecret: req("FEE_PAYER_SECRET"),
-    ownerSecret: req("OWNER_SECRET"),
-    agentSecret: req("AGENT_SECRET"),
+      process.env.STELLAR_NETWORK_PASSPHRASE?.trim() || PUBLIC_TESTNET_DEFAULTS.networkPassphrase,
+    smartAccountId:
+      process.env.MANDATE_ACCOUNT_ID?.trim() || PUBLIC_TESTNET_DEFAULTS.smartAccountId,
+    policyId: process.env.MANDATE_POLICY_ID?.trim() || PUBLIC_TESTNET_DEFAULTS.policyId,
+    verifierId: process.env.ED25519_VERIFIER_ID?.trim() || PUBLIC_TESTNET_DEFAULTS.verifierId,
+    tokenId: process.env.MOCK_USDC_ID?.trim() || PUBLIC_TESTNET_DEFAULTS.tokenId,
+    merchantAddress:
+      process.env.MERCHANT_ADDRESS?.trim() || PUBLIC_TESTNET_DEFAULTS.merchantAddress,
+    untrustedMerchantAddress:
+      process.env.UNTRUSTED_MERCHANT_ADDRESS?.trim() ||
+      PUBLIC_TESTNET_DEFAULTS.untrustedMerchantAddress,
     maxPerTxStroops: BigInt(process.env.MANDATE_MAX_PER_TX || "10000000"),
     maxPerPeriodStroops: BigInt(process.env.MANDATE_MAX_PER_PERIOD || "50000000"),
     periodLedgers: Number(process.env.MANDATE_PERIOD_LEDGERS || "17280"),
+  };
+}
+
+export function isPayoutServiceConfigured(): boolean {
+  return Boolean(
+    process.env.FEE_PAYER_SECRET?.trim() &&
+      process.env.OWNER_SECRET?.trim() &&
+      process.env.AGENT_SECRET?.trim()
+  );
+}
+
+export function sanitizePublicError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  if (
+    /missing env var|FEE_PAYER_SECRET|OWNER_SECRET|AGENT_SECRET|PAYROLL_OPERATOR_SECRET|OWNER_ADMIN_TOKEN|OWNER_SESSION_SECRET|GEMINI_API_KEY/i.test(
+      msg
+    )
+  ) {
+    return DEGRADED_PAYOUT_MESSAGE;
+  }
+  if (/ECONNREFUSED|fetch failed|network|timeout|preflight queue full/i.test(msg)) {
+    return "Stellar Testnet RPC is temporarily busy. Please try again in a moment.";
+  }
+  return msg.split("\n")[0]?.slice(0, 180) || "Unable to complete request.";
+}
+
+export function getWebConfig(): WebMandateConfig {
+  const pub = getPublicWebConfig();
+  const reqSecret = (k: string) => {
+    const v = process.env[k]?.trim();
+    if (!v) throw new Error(DEGRADED_PAYOUT_MESSAGE);
+    return v;
+  };
+  return {
+    ...pub,
+    feePayerSecret: reqSecret("FEE_PAYER_SECRET"),
+    ownerSecret: reqSecret("OWNER_SECRET"),
+    agentSecret: reqSecret("AGENT_SECRET"),
+  };
+}
+
+export async function getReadOnlyStatus() {
+  const cfg = getPublicWebConfig();
+  const server = new rpc.Server(cfg.rpcUrl);
+  const dummy = Keypair.random();
+  const readOnly = async <T>(contractId: string, fnName: string, args: xdr.ScVal[]): Promise<T> => {
+    const tx = new TransactionBuilder(new Account(dummy.publicKey(), "0"), {
+      fee: BASE_FEE,
+      networkPassphrase: cfg.networkPassphrase,
+    })
+      .addOperation(
+        Operation.invokeContractFunction({ contract: contractId, function: fnName, args })
+      )
+      .setTimeout(30)
+      .build();
+    const sim = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim) || !sim.result?.retval) {
+      throw new Error(`Read failed for ${fnName}`);
+    }
+    return scValToNative(sim.result.retval) as T;
+  };
+
+  const [latest, balRaw] = await Promise.all([
+    server.getLatestLedger(),
+    readOnly<bigint>(cfg.tokenId, "balance", [new Address(cfg.smartAccountId).toScVal()]).catch(
+      () => 0n
+    ),
+  ]);
+  const currentLedger = latest.sequence;
+
+  let activeRuleId: number | null = null;
+  let policy: AgentPolicySummary | null = null;
+  let agentStatus: "Active" | "Revoked" | "Expired" = "Revoked";
+
+  try {
+    const rules = await readOnly<
+      Array<{ id: number; name?: string; valid_until?: number | null }>
+    >(cfg.smartAccountId, "get_context_rules", [
+      xdr.ScVal.scvVec([
+        xdr.ScVal.scvSymbol("CallContract"),
+        new Address(cfg.tokenId).toScVal(),
+      ]),
+    ]);
+    const preferred =
+      rules.find((r) => r.name === "agent") || rules[rules.length - 1] || null;
+    if (preferred) {
+      activeRuleId = Number(preferred.id);
+      const st = await readOnly<{
+        max_per_tx: bigint;
+        max_per_period: bigint;
+        period_ledgers: number;
+        spent_in_window: bigint;
+        window_start_ledger: number;
+        allowed_recipients: string[];
+        valid_until?: number | null;
+        revoked: boolean;
+      }>(cfg.policyId, "get_policy_state", [
+        new Address(cfg.smartAccountId).toScVal(),
+        nativeToScVal(activeRuleId, { type: "u32" }),
+      ]);
+      const windowExpired = currentLedger >= Number(st.window_start_ledger) + Number(st.period_ledgers);
+      const spent = windowExpired ? 0n : BigInt(st.spent_in_window);
+      const maxPer = BigInt(st.max_per_period);
+      const remaining = maxPer > spent ? maxPer - spent : 0n;
+      const validUntil = st.valid_until != null ? Number(st.valid_until) : null;
+      const isExpired = validUntil !== null && currentLedger > validUntil;
+      agentStatus = st.revoked ? "Revoked" : isExpired ? "Expired" : "Active";
+      policy = {
+        maxPerTx: formatUsdc(BigInt(st.max_per_tx)),
+        maxPerTxUsdc: Number(BigInt(st.max_per_tx)) / 10_000_000,
+        maxPerPeriod: formatUsdc(maxPer),
+        maxPerPeriodUsdc: Number(maxPer) / 10_000_000,
+        periodLedgers: Number(st.period_ledgers),
+        spentInWindow: formatUsdc(spent),
+        remainingInWindow: formatUsdc(remaining),
+        spentStroops: spent.toString(),
+        maxPeriodStroops: maxPer.toString(),
+        allowedRecipients: (st.allowed_recipients || []).map(String),
+        validUntil,
+        revoked: Boolean(st.revoked),
+        isExpired,
+      };
+    }
+  } catch {
+    // Keep safe degraded defaults if rule lookup fails
+  }
+
+  return {
+    smartAccountId: cfg.smartAccountId,
+    smartAccountExplorerUrl: stellarExpertContractUrl(cfg.smartAccountId),
+    policyId: cfg.policyId,
+    tokenId: cfg.tokenId,
+    merchantAddress: cfg.merchantAddress,
+    untrustedMerchantAddress: cfg.untrustedMerchantAddress,
+    balance: formatUsdc(BigInt(balRaw)),
+    currentLedger,
+    ownerActive: true,
+    ownerPublicKey: "",
+    agentPublicKey: "",
+    agentRuleId: activeRuleId,
+    agentStatus,
+    policy,
+    fleet: [],
+    payoutServiceAvailable: false,
+    serviceMessage: DEGRADED_PAYOUT_MESSAGE,
   };
 }
 

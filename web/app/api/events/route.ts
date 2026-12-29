@@ -1,15 +1,22 @@
 import { NextResponse } from "next/server";
-import { WebMandateService } from "@/lib/stellar";
+import {
+  WebMandateService,
+  isPayoutServiceConfigured,
+  sanitizePublicError,
+} from "@/lib/stellar";
 
 export async function GET() {
   try {
+    if (!isPayoutServiceConfigured()) {
+      return NextResponse.json({ events: [], payoutServiceAvailable: false });
+    }
     const svc = new WebMandateService();
     const events = await svc.fetchOnChainEvents();
-    return NextResponse.json({ events });
+    return NextResponse.json({ events, payoutServiceAvailable: true });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : String(err), events: [] },
-      { status: 500 }
+      { events: [], error: sanitizePublicError(err) },
+      { status: 200 }
     );
   }
 }
