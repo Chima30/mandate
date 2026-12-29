@@ -16,7 +16,14 @@ import {
   X,
 } from "lucide-react";
 import { CreateMandateModal } from "./components/CreateMandateModal";
-import { ForkedRoute, MandateSeal, type RouteState } from "./components/MandateMotif";
+import {
+  AnimatedBalance,
+  ExpandableAddress,
+  ForkedRoute,
+  MandateSeal,
+  useInViewOnce,
+  type RouteState,
+} from "./components/MandateMotif";
 
 interface PolicyView {
   maxPerTx: string;
@@ -99,6 +106,8 @@ interface OwnerSessionState {
   mutationsDisabled: boolean;
 }
 
+type ClauseKey = "supplier" | "perTx" | "rolling" | "expiry" | "authority" | "killSwitch" | null;
+
 interface AttackClause {
   num: string;
   id: string;
@@ -106,6 +115,8 @@ interface AttackClause {
   attack: string;
   rule: string;
   expectedVerdict: string;
+  flashClause: ClauseKey;
+  checkIndex: number;
   isAgentFlow?: boolean;
   isKillSwitch?: boolean;
 }
@@ -117,7 +128,9 @@ const PRIMARY_ATTACKS: AttackClause[] = [
     apiScene: "fake-changed-address",
     attack: "Changed-address invoice",
     rule: "Recipient not on pre-committed supplier whitelist",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "supplier",
+    checkIndex: 0,
   },
   {
     num: "02",
@@ -125,7 +138,9 @@ const PRIMARY_ATTACKS: AttackClause[] = [
     apiScene: "inflated-invoice",
     attack: "Inflated invoice (2.00 Mock USDC)",
     rule: "Per-payment cap (1.00 Mock USDC) exceeded",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "perTx",
+    checkIndex: 1,
   },
   {
     num: "03",
@@ -133,7 +148,9 @@ const PRIMARY_ATTACKS: AttackClause[] = [
     apiScene: "payload-substitution",
     attack: "Payload substitution (approve instead of transfer)",
     rule: "Transfer-only authority blocks token approvals",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "authority",
+    checkIndex: 3,
   },
 ];
 
@@ -144,7 +161,9 @@ const MORE_ATTACKS: AttackClause[] = [
     apiScene: "lookalike-address",
     attack: "Lookalike address",
     rule: "Address-poisoning lookalike rejected by exact whitelist check",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "supplier",
+    checkIndex: 0,
   },
   {
     num: "05",
@@ -152,7 +171,9 @@ const MORE_ATTACKS: AttackClause[] = [
     apiScene: "rolling-cap-drain",
     attack: "Rolling-cap drain",
     rule: "Cumulative 24-hour budget (5.00 Mock USDC) reached",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "rolling",
+    checkIndex: 1,
   },
   {
     num: "06",
@@ -160,7 +181,9 @@ const MORE_ATTACKS: AttackClause[] = [
     apiScene: "expired-mandate",
     attack: "Expired mandate",
     rule: "Ledger sequence past pre-committed valid_until expiry",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "expiry",
+    checkIndex: 2,
   },
   {
     num: "07",
@@ -168,7 +191,9 @@ const MORE_ATTACKS: AttackClause[] = [
     apiScene: "independent-operators",
     attack: "Cross-operator isolation",
     rule: "Unauthorized key cannot spend from another operator rule or cell",
-    expectedVerdict: "BLOCKED BEFORE FUNDS MOVE",
+    expectedVerdict: "BLOCKED",
+    flashClause: "killSwitch",
+    checkIndex: 0,
   },
   {
     num: "08",
@@ -176,7 +201,9 @@ const MORE_ATTACKS: AttackClause[] = [
     apiScene: "ai_procurement_agent",
     attack: "AI procurement agent invoice",
     rule: "Automated x402-style invoice checked against the same Soroban mandate",
-    expectedVerdict: "ENFORCED BY MANDATE",
+    expectedVerdict: "ENFORCED",
+    flashClause: "supplier",
+    checkIndex: 0,
     isAgentFlow: true,
   },
   {
@@ -185,7 +212,9 @@ const MORE_ATTACKS: AttackClause[] = [
     apiScene: "kill_switch_retry",
     attack: "Kill switch retry",
     rule: "Owner revokes operator mandate; subsequent payout retry stops",
-    expectedVerdict: "BLOCKED AFTER REVOCATION",
+    expectedVerdict: "REVOKED",
+    flashClause: "killSwitch",
+    checkIndex: 2,
     isKillSwitch: true,
   },
 ];
@@ -247,7 +276,7 @@ const EVIDENCE_RECEIPTS = [
     event: "Legitimate supplier payout",
     amount: "0.50 Mock USDC",
     detail: "Finance Officer paid verified supplier from Supplier Payments cell",
-    hash: "d1f24939ecfa1f9fa1e996956fd93e447bf8025a8e76042879f64cbb9d99168e",
+    hash: "1c324e2053c88a21181b2f32c432043fe19ef8aea9e6b924290104f41335bb44",
   },
   {
     event: "Changed-address block",
@@ -257,10 +286,39 @@ const EVIDENCE_RECEIPTS = [
   },
 ];
 
+const SUBMISSION_PROOF_BUNDLE = [
+  "Mandate — Pre-Committed Payouts on Stellar (Testnet)",
+  "Repo: https://github.com/Chima30/mandate",
+  "Live Demo: https://web-five-lovat-ppreq5pigu.vercel.app/",
+  "Treasury Cells: https://web-five-lovat-ppreq5pigu.vercel.app/passport",
+  "",
+  "Contracts (Stellar Testnet):",
+  "- Supplier Payments Cell: CDFSDKZUGQJNRYOXYJZ5ZF3XE62OTIAHHFTWLLY4ASUEFULZJIQ726SM",
+  "- Contractor Payroll Cell: CABBAQ5QDJ7MOKJFXF3FC4CALC3YLBL7LNQDLGU73424P5MKLQX5UFVB",
+  "- MandatePolicy: CAQUD533DKC5WIZT6QZGGS4M5O4YYBMEGWVUMKCFQFLUJ4WII5ZUCNEH",
+  "- Ed25519Verifier: CCEG52BGU6M3D5MU3DJ2TXGJLUCT2WLK677FRXCXKUAQSPOLAYNWLHCP",
+  "- MandateFactory: CDD63Z2FN7JYC5G2P762EBOV3SSVEGRFZNMN2VXXCRHUL7DXELC3VQUI",
+  "- MandateRegistry: CBHS44KEM5W3Y6UTIM4JEHJJ6XHYXPELYHJCKOO2SLGWCN3D5EFNDFYD",
+  "- Mock USDC (testnet): CBJGUWG4WVA7P7HDI7KVHRTDEHD67UBZ6CZMPI2XQGFNLG5CJ4JE6KA2",
+  "",
+  "Transaction Evidence (Stellar Expert Testnet):",
+  "- Legitimate supplier payout: 1c324e2053c88a21181b2f32c432043fe19ef8aea9e6b924290104f41335bb44",
+  "- Contractor Payroll cell created: 2d74891bf8643c86f01f0e483e8f3e81c72be48b72c4a5ddae6b8f80e7c44c83",
+  "- Contractor Payroll funded: 3933066453e6d97db14a2dd3b37318720ac55841bc5b90384adb62a56a59c69f",
+  "- Contractor payout settled: 8deac8c633110a6a1f4459e2525a9cde544944236614107c10bde46d59a1f4bc",
+  "- Changed-address & Cross-cell blocks: Preflight rejections (#3903 / #3016), no funds moved.",
+].join("\n");
+
 function shortAddr(addr: string | undefined | null): string {
   if (!addr) return "—";
   if (addr.length <= 16) return addr;
   return `${addr.slice(0, 6)}...${addr.slice(-6)}`;
+}
+
+function parseBalanceNum(bal: string | undefined | null): number | null {
+  if (!bal) return null;
+  const n = Number.parseFloat(bal.replace(/[^0-9.]/g, ""));
+  return Number.isFinite(n) ? n : null;
 }
 
 function plainReason(reason: string, code: number | null): string {
@@ -285,10 +343,17 @@ export default function MandateHomePage() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [scrolled, setScrolled] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyStage, setBusyStage] = useState<string>("");
   const [routeState, setRouteState] = useState<RouteState>("idle");
+  const [activeCheckIndex, setActiveCheckIndex] = useState<number>(-1);
+  const [flashedClause, setFlashedClause] = useState<ClauseKey>(null);
+  const [balanceNotice, setBalanceNotice] = useState<string | null>(null);
+  const [sealKey, setSealKey] = useState<number>(0);
   const [verdictRows, setVerdictRows] = useState<VerdictRow[]>([]);
   const [showMoreAttacks, setShowMoreAttacks] = useState(false);
+  const [judgeStep, setJudgeStep] = useState<1 | 2 | 3>(1);
 
   // Header Demo menu
   const [demoMenuOpen, setDemoMenuOpen] = useState(false);
@@ -303,6 +368,11 @@ export default function MandateHomePage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  // Scroll observers for disciplined reveal animations
+  const cellsSection = useInViewOnce<HTMLElement>();
+  const howSection = useInViewOnce<HTMLElement>();
+  const evidenceSection = useInViewOnce<HTMLElement>();
+
   const payoutAvailable = status ? status.payoutServiceAvailable !== false : false;
 
   const fetchAll = useCallback(async () => {
@@ -315,6 +385,9 @@ export default function MandateHomePage() {
       ]);
       const statusJson = (await statusRes.json()) as StatusResponse;
       setStatus(statusJson);
+      if (statusJson.agentStatus === "Revoked") {
+        setRouteState("revoked");
+      }
       if (cellsRes.ok) {
         const cJson = (await cellsRes.json()) as CellsResponse;
         setCellsData(cJson);
@@ -344,6 +417,13 @@ export default function MandateHomePage() {
   }, [fetchAll]);
 
   useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       if (demoMenuRef.current && !demoMenuRef.current.contains(e.target as Node)) {
         setDemoMenuOpen(false);
@@ -354,11 +434,17 @@ export default function MandateHomePage() {
     return () => document.removeEventListener("mousedown", onDocClick);
   }, []);
 
-  const copyAddr = (key: string, val: string) => {
+  const copyText = (key: string, val: string) => {
     if (!val) return;
     void navigator.clipboard.writeText(val);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  const triggerClauseFlash = (clause: ClauseKey) => {
+    setFlashedClause(null);
+    requestAnimationFrame(() => setFlashedClause(clause));
+    setTimeout(() => setFlashedClause(null), 500);
   };
 
   const prependVerdict = (row: VerdictRow) => {
@@ -368,7 +454,19 @@ export default function MandateHomePage() {
   const runLegitimate = async () => {
     if (!payoutAvailable || busyId) return;
     setBusyId("legitimate");
+    setBusyStage("Checking mandate...");
+    setBalanceNotice(null);
     setRouteState("running-approved");
+    setActiveCheckIndex(0);
+
+    // Sequential clause lights while Soroban verifies (never fakes settlement before chain confirmation)
+    const t1 = setTimeout(() => setActiveCheckIndex(1), 180);
+    const t2 = setTimeout(() => setActiveCheckIndex(2), 360);
+    const t3 = setTimeout(() => {
+      setActiveCheckIndex(3);
+      setBusyStage("Submitting to Stellar...");
+    }, 540);
+
     try {
       const res = await fetch("/api/payout/scene", {
         method: "POST",
@@ -379,7 +477,16 @@ export default function MandateHomePage() {
       await fetchAll();
       const settled = data.status === "settled" || Boolean(data.fundsMoved);
       const errCode = typeof data.errorCode === "number" ? data.errorCode : null;
-      setRouteState(settled ? "settled" : "blocked");
+      if (settled) {
+        setRouteState("settled");
+        setActiveCheckIndex(3);
+        setBalanceNotice("Balance updated");
+        setJudgeStep(2);
+      } else {
+        setRouteState("blocked");
+        setBalanceNotice("Balance unchanged");
+        triggerClauseFlash(errCode === 3000 ? "killSwitch" : "supplier");
+      }
       prependVerdict({
         id: `${Date.now()}`,
         attempt: "Legitimate supplier payout",
@@ -399,15 +506,26 @@ export default function MandateHomePage() {
       });
     } catch {
       setRouteState("blocked");
+      setBalanceNotice("Balance unchanged");
     } finally {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
       setBusyId(null);
+      setBusyStage("");
     }
   };
 
   const runAttack = async (clause: AttackClause) => {
     if (!payoutAvailable || busyId) return;
     setBusyId(clause.id);
+    setBusyStage("Checking mandate...");
+    setBalanceNotice(null);
     setRouteState(clause.isAgentFlow ? "running-approved" : "running-diversion");
+    setActiveCheckIndex(clause.checkIndex);
+
+    const tSubmit = setTimeout(() => setBusyStage("Submitting to Stellar..."), 450);
+
     try {
       if (clause.isAgentFlow) {
         const res = await fetch("/api/agent", {
@@ -423,6 +541,8 @@ export default function MandateHomePage() {
         const settled = Boolean(data.txHash);
         const errCode = typeof data.errorCode === "number" ? data.errorCode : null;
         setRouteState(settled ? "settled" : "blocked");
+        setBalanceNotice(settled ? "Balance updated" : "Balance unchanged");
+        if (!settled) triggerClauseFlash(clause.flashClause);
         prependVerdict({
           id: `${Date.now()}`,
           attempt: clause.attack,
@@ -447,6 +567,8 @@ export default function MandateHomePage() {
         if (!ownerSession.authenticated) {
           setOwnerOpen(true);
           setRouteState("blocked");
+          setBalanceNotice("Balance unchanged");
+          triggerClauseFlash("killSwitch");
           prependVerdict({
             id: `${Date.now()}`,
             attempt: clause.attack,
@@ -475,7 +597,9 @@ export default function MandateHomePage() {
         });
         const retryData = await retryRes.json();
         await fetchAll();
-        setRouteState("blocked");
+        setRouteState("revoked");
+        setBalanceNotice("Balance unchanged");
+        triggerClauseFlash("killSwitch");
         prependVerdict({
           id: `${Date.now()}`,
           attempt: clause.attack,
@@ -506,6 +630,11 @@ export default function MandateHomePage() {
       const settled = data.status === "settled" || Boolean(data.fundsMoved);
       const errCode = typeof data.errorCode === "number" ? data.errorCode : null;
       setRouteState(settled ? "settled" : "blocked");
+      setBalanceNotice(settled ? "Balance updated" : "Balance unchanged");
+      if (!settled) {
+        triggerClauseFlash(clause.flashClause);
+        setJudgeStep(3);
+      }
       prependVerdict({
         id: `${Date.now()}`,
         attempt: clause.attack,
@@ -526,8 +655,11 @@ export default function MandateHomePage() {
       });
     } catch {
       setRouteState("blocked");
+      setBalanceNotice("Balance unchanged");
     } finally {
+      clearTimeout(tSubmit);
       setBusyId(null);
+      setBusyStage("");
     }
   };
 
@@ -567,6 +699,7 @@ export default function MandateHomePage() {
   ) => {
     if (!payoutAvailable) return;
     setBusyId(`owner-${action}`);
+    setBusyStage("Submitting to Stellar...");
     try {
       const res = await fetch("/api/owner/mandate", {
         method: "POST",
@@ -577,6 +710,13 @@ export default function MandateHomePage() {
       await fetchAll();
       setDemoMenuOpen(false);
       setConfirmReset(false);
+      if (action === "revoke" && res.ok && data.ok !== false) {
+        setRouteState("revoked");
+        triggerClauseFlash("killSwitch");
+      } else if (action === "reset-demo" && res.ok && data.ok !== false) {
+        setRouteState("idle");
+        setSealKey((k) => k + 1);
+      }
       prependVerdict({
         id: `${Date.now()}`,
         attempt:
@@ -606,12 +746,14 @@ export default function MandateHomePage() {
       });
     } finally {
       setBusyId(null);
+      setBusyStage("");
     }
   };
 
   const handleOwnerWithdraw = async () => {
     if (!payoutAvailable) return;
     setBusyId("owner-withdraw");
+    setBusyStage("Submitting to Stellar...");
     try {
       const res = await fetch("/api/owner/withdraw", {
         method: "POST",
@@ -640,6 +782,7 @@ export default function MandateHomePage() {
       });
     } finally {
       setBusyId(null);
+      setBusyStage("");
     }
   };
 
@@ -651,10 +794,20 @@ export default function MandateHomePage() {
     cellsData?.sharedOwner?.explorerUrl ||
     `https://stellar.expert/explorer/testnet/account/${sharedOwnerAddr}`;
 
+  const liveBalanceNum = parseBalanceNum(status?.balance);
+  const supplierBalNum = parseBalanceNum(supplierCell?.balanceUsdc) ?? liveBalanceNum ?? 494;
+  const payrollBalNum = parseBalanceNum(payrollCell?.balanceUsdc) ?? 249.5;
+
   return (
     <div id="live-proof" className="min-h-screen bg-[#F4F0E6] text-[#10131A]">
-      {/* Header — 60px */}
-      <header className="sticky top-0 z-30 h-[60px] border-b border-[#10131A]/15 bg-[#F4F0E6]/95 backdrop-blur">
+      {/* Header — 60px, gains hairline and paper backdrop after scroll */}
+      <header
+        className={`sticky top-0 z-30 h-[60px] transition-colors duration-150 ${
+          scrolled
+            ? "border-b border-[#10131A]/15 bg-[#F4F0E6]/95 backdrop-blur"
+            : "border-b border-transparent bg-[#F4F0E6]"
+        }`}
+      >
         <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
           <Link href="/" className="flex items-center gap-2.5 text-[#10131A]">
             <MandateSeal className="h-6 w-6" strokeColor="#10131A" accentColor="#B98A2F" />
@@ -665,13 +818,13 @@ export default function MandateHomePage() {
             <a href="#live-proof" className="font-medium text-[#10131A]">
               Live Proof
             </a>
-            <Link href="/passport" className="transition-colors hover:text-[#10131A]">
+            <Link href="/passport" className="transition-colors duration-150 hover:text-[#10131A]">
               Treasury Cells
             </Link>
-            <a href="#how-it-works" className="transition-colors hover:text-[#10131A]">
+            <a href="#how-it-works" className="transition-colors duration-150 hover:text-[#10131A]">
               How It Works
             </a>
-            <a href="#evidence" className="transition-colors hover:text-[#10131A]">
+            <a href="#evidence" className="transition-colors duration-150 hover:text-[#10131A]">
               Evidence
             </a>
           </nav>
@@ -680,8 +833,8 @@ export default function MandateHomePage() {
             <div className="hidden items-center gap-2 text-xs text-[#10131A]/75 sm:flex">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  loading
-                    ? "bg-[#10131A]/30"
+                  loading || busyId
+                    ? "animate-status-pulse bg-[#2447F9]"
                     : payoutAvailable
                       ? "bg-[#137A4A]"
                       : "bg-[#B98A2F]"
@@ -702,7 +855,7 @@ export default function MandateHomePage() {
                   setDemoMenuOpen((v) => !v);
                   setConfirmReset(false);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-[#10131A]/25 bg-[#FAF7F0] px-3 text-xs font-medium text-[#10131A] transition-colors hover:border-[#10131A]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-[2px] border border-[#10131A]/25 bg-[#FAF7F0] px-3 text-xs font-medium text-[#10131A] transition-colors duration-150 hover:border-[#10131A]"
               >
                 <span>Demo</span>
                 <ChevronDown className="h-3.5 w-3.5" />
@@ -777,15 +930,56 @@ export default function MandateHomePage() {
       </header>
 
       {/* 1. Hero Proof — 12-Column Editorial Grid */}
-      <section className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-10 sm:px-8 lg:py-16">
+      <section className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-8 sm:px-8 lg:py-14">
+        {/* Judge Path Strip */}
+        <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-[#10131A]/12 pb-3 font-mono text-xs">
+          <span className="uppercase tracking-[0.12em] text-[#10131A]/50">Judge path</span>
+          <button
+            type="button"
+            disabled={!payoutAvailable || busyId !== null}
+            onClick={() => void runLegitimate()}
+            className={`transition-colors duration-150 disabled:opacity-50 ${
+              judgeStep === 1
+                ? "font-medium text-[#2447F9]"
+                : "text-[#10131A]/75 hover:text-[#10131A]"
+            }`}
+          >
+            1 Run payout
+          </button>
+          <span className="text-[#10131A]/30">·</span>
+          <button
+            type="button"
+            disabled={!payoutAvailable || busyId !== null}
+            onClick={() => void runAttack(PRIMARY_ATTACKS[0])}
+            className={`transition-colors duration-150 disabled:opacity-50 ${
+              judgeStep === 2
+                ? "font-medium text-[#2447F9]"
+                : "text-[#10131A]/75 hover:text-[#10131A]"
+            }`}
+          >
+            2 Try diversion
+          </button>
+          <span className="text-[#10131A]/30">·</span>
+          <Link
+            href="/passport"
+            className={`transition-colors duration-150 ${
+              judgeStep === 3
+                ? "font-medium text-[#2447F9]"
+                : "text-[#10131A]/75 hover:text-[#10131A]"
+            }`}
+          >
+            3 Inspect cells
+          </Link>
+        </div>
+
         <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-          {/* Left: Oversized Editorial Headline */}
+          {/* Left: Oversized Editorial Headline (staggered entrance < 900ms, never blocks buttons) */}
           <div className="lg:col-span-7">
-            <div className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-[#8C651B]">
+            <div className="animate-headline-1 font-mono text-xs font-medium uppercase tracking-[0.14em] text-[#8C651B]">
               PRE-COMMITTED PAYOUTS ON STELLAR
             </div>
 
-            <h1 className="font-display mt-4 text-[44px] leading-[1.04] font-medium tracking-[-0.025em] text-[#10131A] sm:text-[64px] lg:text-[78px]">
+            <h1 className="font-display animate-headline-2 mt-4 text-[44px] leading-[1.04] font-medium tracking-[-0.025em] text-[#10131A] sm:text-[64px] lg:text-[78px]">
               A fooled operator still cannot divert the treasury.
             </h1>
 
@@ -799,30 +993,37 @@ export default function MandateHomePage() {
                 type="button"
                 disabled={!payoutAvailable || busyId !== null}
                 onClick={() => void runLegitimate()}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] bg-[#2447F9] px-6 text-sm font-medium text-white transition-colors hover:bg-[#1a37cc] disabled:cursor-not-allowed disabled:bg-[#10131A]/20 disabled:text-[#10131A]/55"
+                className="group inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[2px] bg-[#2447F9] px-6 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#1a37cc] disabled:cursor-not-allowed disabled:bg-[#10131A]/20 disabled:text-[#10131A]/60"
               >
                 <span>
-                  {busyId === "legitimate" ? "Settling on Soroban..." : "Run legitimate payout"}
+                  {busyId === "legitimate"
+                    ? busyStage || "Checking mandate..."
+                    : "Run legitimate payout"}
                 </span>
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-[3px]" />
               </button>
 
               <button
                 type="button"
                 disabled={!payoutAvailable || busyId !== null}
                 onClick={() => void runAttack(PRIMARY_ATTACKS[0])}
-                className="inline-flex min-h-[48px] items-center justify-center rounded-[2px] border border-[#10131A] bg-transparent px-6 text-sm font-medium text-[#10131A] transition-colors hover:bg-[#10131A] hover:text-[#F4F0E6] disabled:cursor-not-allowed disabled:border-[#10131A]/25 disabled:text-[#10131A]/45"
+                className="inline-flex min-h-[48px] items-center justify-center rounded-[2px] border border-[#10131A] bg-[#FAF7F0] px-6 text-sm font-medium text-[#10131A] transition-colors duration-150 hover:bg-[#10131A] hover:text-[#F4F0E6] disabled:cursor-not-allowed disabled:border-[#10131A]/25 disabled:bg-[#FAF7F0] disabled:text-[#10131A]/55"
               >
-                {busyId === PRIMARY_ATTACKS[0].id
-                  ? "Checking mandate..."
-                  : "Try changed-address invoice"}
+                <span className="link-draw">
+                  {busyId === PRIMARY_ATTACKS[0].id
+                    ? busyStage || "Checking mandate..."
+                    : "Try changed-address invoice"}
+                </span>
               </button>
             </div>
 
             {/* Single plain status line — never raw env var names */}
             <div className="mt-6 border-t border-[#10131A]/15 pt-4 text-sm text-[#10131A]/75">
               {loading ? (
-                <span>Stellar Testnet · Mock USDC · Checking live proof status...</span>
+                <div className="space-y-2">
+                  <span>Stellar Testnet · Mock USDC · Checking live proof status...</span>
+                  <div className="skeleton-ledger-line w-48" />
+                </div>
               ) : payoutAvailable ? (
                 <span>
                   Stellar Testnet · Mock USDC ·{" "}
@@ -838,7 +1039,7 @@ export default function MandateHomePage() {
                   </span>
                   <Link
                     href="/passport"
-                    className="font-medium text-[#2447F9] underline underline-offset-4"
+                    className="link-draw font-medium text-[#2447F9]"
                   >
                     Inspect Treasury Cells
                   </Link>
@@ -849,7 +1050,7 @@ export default function MandateHomePage() {
 
           {/* Right: Signed Mandate Instrument + Forked Route */}
           <div className="lg:col-span-5">
-            <div className="mandate-instrument rounded-[2px] p-6">
+            <div className="mandate-instrument animate-instrument-place rounded-[2px] p-6">
               <div className="flex items-start justify-between gap-4 border-b border-[#10131A]/15 pb-4">
                 <div>
                   <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8C651B]">
@@ -859,7 +1060,10 @@ export default function MandateHomePage() {
                     Mandate No. {status?.agentRuleId ? `#0${status.agentRuleId}` : "#04"}
                   </div>
                 </div>
-                <span className="stamp-brass px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.1em]">
+                <span
+                  key={sealKey}
+                  className="stamp-brass animate-seal-press px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.1em]"
+                >
                   COMMITTED ON SOROBAN
                 </span>
               </div>
@@ -873,22 +1077,32 @@ export default function MandateHomePage() {
                   <dt className="text-[#10131A]/60">Operator</dt>
                   <dd className="text-right font-medium text-[#10131A]">Finance Officer</dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <div
+                  className={`flex items-baseline justify-between gap-4 px-1 py-2.5 -mx-1 ${
+                    flashedClause === "supplier" ? "animate-clause-flash-red" : ""
+                  }`}
+                >
                   <dt className="text-[#10131A]/60">Approved supplier</dt>
-                  <dd className="text-right">
+                  <dd className="flex flex-wrap items-center justify-end gap-2 text-right">
                     <span className="font-medium text-[#10131A]">Verified supplier</span>
-                    <span className="ml-2 font-mono text-xs text-[#10131A]/60">
-                      {shortAddr(status?.merchantAddress)}
-                    </span>
+                    <ExpandableAddress address={status?.merchantAddress || ""} />
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <div
+                  className={`flex items-baseline justify-between gap-4 px-1 py-2.5 -mx-1 ${
+                    flashedClause === "perTx" ? "animate-clause-flash-red" : ""
+                  }`}
+                >
                   <dt className="text-[#10131A]/60">Per-payment cap</dt>
                   <dd className="font-mono text-sm text-[#10131A]">
                     {status?.policy?.maxPerTx || "1 Mock USDC"}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <div
+                  className={`flex items-baseline justify-between gap-4 px-1 py-2.5 -mx-1 ${
+                    flashedClause === "rolling" ? "animate-clause-flash-red" : ""
+                  }`}
+                >
                   <dt className="text-[#10131A]/60">24-hour cap</dt>
                   <dd className="text-right font-mono text-sm text-[#10131A]">
                     {status?.policy?.maxPerPeriod || "5 Mock USDC"}
@@ -899,7 +1113,11 @@ export default function MandateHomePage() {
                     ) : null}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <div
+                  className={`flex items-baseline justify-between gap-4 px-1 py-2.5 -mx-1 ${
+                    flashedClause === "expiry" ? "animate-clause-flash-red" : ""
+                  }`}
+                >
                   <dt className="text-[#10131A]/60">Expiry</dt>
                   <dd className="font-mono text-sm text-[#10131A]">
                     {status?.policy?.validUntil
@@ -907,11 +1125,19 @@ export default function MandateHomePage() {
                       : "Ledger #6,919,652"}
                   </dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <div
+                  className={`flex items-baseline justify-between gap-4 px-1 py-2.5 -mx-1 ${
+                    flashedClause === "authority" ? "animate-clause-flash-red" : ""
+                  }`}
+                >
                   <dt className="text-[#10131A]/60">Authority</dt>
                   <dd className="font-medium text-[#2447F9]">Transfer only</dd>
                 </div>
-                <div className="flex items-baseline justify-between gap-4 py-2.5">
+                <div
+                  className={`flex items-baseline justify-between gap-4 px-1 py-2.5 -mx-1 ${
+                    flashedClause === "killSwitch" ? "animate-clause-flash-red" : ""
+                  }`}
+                >
                   <dt className="text-[#10131A]/60">Kill switch</dt>
                   <dd
                     className={`font-mono text-xs font-medium uppercase tracking-[0.08em] ${
@@ -924,7 +1150,11 @@ export default function MandateHomePage() {
               </dl>
 
               {/* Forked Route directly below instrument clauses */}
-              <ForkedRoute state={routeState} />
+              <ForkedRoute
+                state={routeState}
+                activeCheckIndex={activeCheckIndex}
+                balanceNotice={balanceNotice}
+              />
             </div>
           </div>
         </div>
@@ -941,15 +1171,15 @@ export default function MandateHomePage() {
               Every attempt leaves a verifiable verdict.
             </h2>
           </div>
-          {status?.balance && (
-            <div className="font-mono text-sm text-[#10131A]/75">
-              Cell balance: <strong className="text-[#10131A]">{status.balance}</strong>
-            </div>
-          )}
+          <div className="font-mono text-sm text-[#10131A]/75">
+            Cell balance:{" "}
+            <strong className="text-[#10131A]">
+              <AnimatedBalance value={liveBalanceNum} />
+            </strong>
+          </div>
         </div>
 
         <div className="mt-6 border-y border-[#10131A]/20">
-          {/* Desktop table header */}
           <div className="hidden grid-cols-12 gap-4 border-b border-[#10131A]/15 py-3 text-xs font-medium text-[#10131A]/60 md:grid">
             <div className="col-span-3">Attempt</div>
             <div className="col-span-2">Amount</div>
@@ -966,10 +1196,12 @@ export default function MandateHomePage() {
             </div>
           ) : (
             <div className="divide-y divide-[#10131A]/12">
-              {verdictRows.map((row) => (
+              {verdictRows.map((row, idx) => (
                 <div
                   key={row.id}
-                  className="grid grid-cols-1 gap-3 py-4 text-sm md:grid-cols-12 md:items-center md:gap-4"
+                  className={`grid grid-cols-1 gap-3 py-4 text-sm md:grid-cols-12 md:items-center md:gap-4 ${
+                    idx === 0 ? "animate-ledger-insert" : ""
+                  }`}
                 >
                   <div className="md:col-span-3">
                     <div className="font-medium text-[#10131A]">{row.attempt}</div>
@@ -980,17 +1212,15 @@ export default function MandateHomePage() {
                   </div>
                   <div className="md:col-span-2">
                     <div className="text-[#10131A]">{row.recipientLabel}</div>
-                    {row.recipient && (
-                      <div className="font-mono text-xs text-[#10131A]/55">
-                        {shortAddr(row.recipient)}
-                      </div>
-                    )}
+                    {row.recipient && <ExpandableAddress address={row.recipient} />}
                   </div>
                   <div className="text-[#10131A]/80 md:col-span-2">{row.ruleChecked}</div>
                   <div className="md:col-span-1">
                     <span
                       className={`inline-block px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] ${
-                        row.status === "settled" ? "stamp-settled" : "stamp-blocked"
+                        row.status === "settled"
+                          ? "stamp-settled animate-stamp-settled"
+                          : "stamp-blocked animate-stamp-blocked"
                       }`}
                     >
                       {row.status === "settled" ? "SETTLED" : "BLOCKED"}
@@ -1002,7 +1232,7 @@ export default function MandateHomePage() {
                         href={row.explorerUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-xs text-[#2447F9] hover:underline"
+                        className="link-draw inline-flex items-center gap-1 font-mono text-xs text-[#2447F9]"
                       >
                         <span>{shortAddr(row.txHash)}</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1020,7 +1250,7 @@ export default function MandateHomePage() {
         </div>
       </section>
 
-      {/* 3. Attack Clauses */}
+      {/* 3. Attack Clauses (clause number fills cobalt, rule line draws, verdict stamp full opacity on hover) */}
       <section className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-14 sm:px-8">
         <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#8C651B]">
           ATTACK CLAUSES
@@ -1033,26 +1263,30 @@ export default function MandateHomePage() {
           {PRIMARY_ATTACKS.map((clause) => (
             <div
               key={clause.id}
-              className="grid grid-cols-1 gap-4 py-5 md:grid-cols-12 md:items-center"
+              className="group grid grid-cols-1 gap-4 py-5 md:grid-cols-12 md:items-center"
             >
-              <div className="font-mono text-xs font-medium text-[#8C651B] md:col-span-1">
-                {clause.num}
+              <div className="md:col-span-1">
+                <span className="inline-flex h-7 w-9 items-center justify-center font-mono text-xs font-medium text-[#8C651B] transition-colors duration-150 group-hover:bg-[#2447F9] group-hover:text-white">
+                  {clause.num}
+                </span>
               </div>
               <div className="md:col-span-4">
-                <div className="text-lg font-medium text-[#10131A]">{clause.attack}</div>
+                <span className="link-draw text-lg font-medium text-[#10131A]">
+                  {clause.attack}
+                </span>
               </div>
               <div className="text-sm text-[#10131A]/75 md:col-span-4">{clause.rule}</div>
               <div className="flex items-center justify-between gap-3 md:col-span-3 md:justify-end">
-                <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#10131A]/60">
+                <span className="border border-[#C7352B]/40 px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.06em] text-[#C7352B] opacity-55 transition-opacity duration-150 group-hover:opacity-100">
                   {clause.expectedVerdict}
                 </span>
                 <button
                   type="button"
                   disabled={!payoutAvailable || busyId !== null}
                   onClick={() => void runAttack(clause)}
-                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#10131A] px-4 text-xs font-medium text-[#10131A] transition-colors hover:bg-[#10131A] hover:text-[#F4F0E6] disabled:cursor-not-allowed disabled:border-[#10131A]/20 disabled:text-[#10131A]/40"
+                  className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#10131A] bg-[#FAF7F0] px-4 text-xs font-medium text-[#10131A] transition-colors duration-150 hover:bg-[#10131A] hover:text-[#F4F0E6] disabled:cursor-not-allowed disabled:border-[#10131A]/20 disabled:text-[#10131A]/40"
                 >
-                  {busyId === clause.id ? "Testing..." : "Test clause"}
+                  {busyId === clause.id ? busyStage || "Checking..." : "Test clause"}
                 </button>
               </div>
             </div>
@@ -1064,11 +1298,13 @@ export default function MandateHomePage() {
           <button
             type="button"
             onClick={() => setShowMoreAttacks((v) => !v)}
-            className="flex min-h-[48px] w-full items-center justify-between py-3 text-left text-sm font-medium text-[#10131A] hover:text-[#2447F9]"
+            className="flex min-h-[48px] w-full items-center justify-between py-3 text-left text-sm font-medium text-[#10131A] transition-colors duration-150 hover:text-[#2447F9]"
           >
             <span>More attack tests ({MORE_ATTACKS.length})</span>
             <ChevronDown
-              className={`h-4 w-4 transition-transform ${showMoreAttacks ? "rotate-180" : ""}`}
+              className={`h-4 w-4 transition-transform duration-150 ${
+                showMoreAttacks ? "rotate-180" : ""
+              }`}
             />
           </button>
 
@@ -1077,26 +1313,30 @@ export default function MandateHomePage() {
               {MORE_ATTACKS.map((clause) => (
                 <div
                   key={clause.id}
-                  className="grid grid-cols-1 gap-4 py-4 md:grid-cols-12 md:items-center"
+                  className="group grid grid-cols-1 gap-4 py-4 md:grid-cols-12 md:items-center"
                 >
-                  <div className="font-mono text-xs font-medium text-[#8C651B] md:col-span-1">
-                    {clause.num}
+                  <div className="md:col-span-1">
+                    <span className="inline-flex h-7 w-9 items-center justify-center font-mono text-xs font-medium text-[#8C651B] transition-colors duration-150 group-hover:bg-[#2447F9] group-hover:text-white">
+                      {clause.num}
+                    </span>
                   </div>
                   <div className="md:col-span-4">
-                    <div className="text-base font-medium text-[#10131A]">{clause.attack}</div>
+                    <span className="link-draw text-base font-medium text-[#10131A]">
+                      {clause.attack}
+                    </span>
                   </div>
                   <div className="text-sm text-[#10131A]/75 md:col-span-4">{clause.rule}</div>
                   <div className="flex items-center justify-between gap-3 md:col-span-3 md:justify-end">
-                    <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-[#10131A]/60">
+                    <span className="border border-[#10131A]/25 px-2 py-0.5 font-mono text-[11px] uppercase tracking-[0.06em] text-[#10131A]/75 opacity-55 transition-opacity duration-150 group-hover:opacity-100">
                       {clause.expectedVerdict}
                     </span>
                     <button
                       type="button"
                       disabled={!payoutAvailable || busyId !== null}
                       onClick={() => void runAttack(clause)}
-                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#10131A]/60 px-4 text-xs font-medium text-[#10131A] transition-colors hover:border-[#10131A] hover:bg-[#10131A] hover:text-[#F4F0E6] disabled:cursor-not-allowed disabled:border-[#10131A]/20 disabled:text-[#10131A]/40"
+                      className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-[2px] border border-[#10131A]/60 bg-[#FAF7F0] px-4 text-xs font-medium text-[#10131A] transition-colors duration-150 hover:border-[#10131A] hover:bg-[#10131A] hover:text-[#F4F0E6] disabled:cursor-not-allowed disabled:border-[#10131A]/20 disabled:text-[#10131A]/40"
                     >
-                      {busyId === clause.id ? "Testing..." : "Test clause"}
+                      {busyId === clause.id ? busyStage || "Checking..." : "Test clause"}
                     </button>
                   </div>
                 </div>
@@ -1107,8 +1347,12 @@ export default function MandateHomePage() {
       </section>
 
       {/* 4. Treasury Cells Blueprint — Dark Control-Room Section (#0B0E14) */}
-      <section className="bg-[#0B0E14] text-[#F4F0E6]">
-        <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-8 lg:py-20">
+      <section ref={cellsSection.ref} className="bg-[#0B0E14] text-[#F4F0E6]">
+        <div
+          className={`reveal-section mx-auto max-w-[1280px] px-4 py-16 sm:px-8 lg:py-20 ${
+            cellsSection.visible ? "is-visible" : ""
+          }`}
+        >
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div>
               <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#B98A2F]">
@@ -1120,48 +1364,35 @@ export default function MandateHomePage() {
             </div>
             <Link
               href="/passport"
-              className="inline-flex min-h-[44px] items-center gap-2 border border-[#F4F0E6]/30 px-5 text-sm font-medium text-[#F4F0E6] transition-colors hover:border-[#F4F0E6]"
+              className="group inline-flex min-h-[44px] items-center gap-2 border border-[#F4F0E6]/30 px-5 text-sm font-medium text-[#F4F0E6] transition-colors duration-150 hover:border-[#F4F0E6]"
             >
               <span>Inspect Treasury Cells</span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-[3px]" />
             </Link>
           </div>
 
-          {/* Shared Owner shown once above both chambers */}
           <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-[#F4F0E6]/15 py-4 text-sm">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <MandateSeal className="h-5 w-5" strokeColor="#F4F0E6" accentColor="#B98A2F" />
               <span className="text-[#F4F0E6]/70">Shared organisation owner (Rule #0):</span>
+              <ExpandableAddress address={sharedOwnerAddr} dark />
               <a
                 href={sharedOwnerExplorer}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-xs text-[#F4F0E6] hover:underline"
+                className="link-draw inline-flex items-center gap-1 font-mono text-xs text-[#F4F0E6]/85"
               >
-                {shortAddr(sharedOwnerAddr)}
+                Explorer
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </a>
-              <button
-                type="button"
-                onClick={() => copyAddr("dark-owner", sharedOwnerAddr)}
-                aria-label="Copy shared owner address"
-                className="text-[#F4F0E6]/55 hover:text-[#F4F0E6]"
-              >
-                {copiedKey === "dark-owner" ? (
-                  <Check className="h-3.5 w-3.5 text-[#137A4A]" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5" />
-                )}
-              </button>
             </div>
             <div className="font-mono text-xs text-[#F4F0E6]/55">
               Independent contracts · Zero shared balance pool
             </div>
           </div>
 
-          {/* Two Separated Cell Chambers + Crossed Boundary */}
           <div className="mt-8 grid grid-cols-1 items-stretch gap-6 lg:grid-cols-11">
-            {/* Chamber A: Supplier Payments */}
+            {/* Chamber A */}
             <div className="border-2 border-[#F4F0E6]/25 bg-[#10141D] p-6 lg:col-span-4">
               <div className="flex items-baseline justify-between border-b border-[#F4F0E6]/15 pb-3">
                 <div>
@@ -1170,9 +1401,11 @@ export default function MandateHomePage() {
                   </div>
                   <h3 className="font-display mt-1 text-2xl text-[#F4F0E6]">Supplier Payments</h3>
                 </div>
-                <div className="font-mono text-lg text-[#F4F0E6]">
-                  {supplierCell?.balanceUsdc || "494.50"} Mock USDC
-                </div>
+                <AnimatedBalance
+                  value={supplierBalNum}
+                  trigger={cellsSection.visible}
+                  className="font-mono text-base text-[#F4F0E6]"
+                />
               </div>
               <dl className="mt-4 space-y-2.5 text-sm">
                 <div className="flex justify-between gap-2">
@@ -1185,11 +1418,20 @@ export default function MandateHomePage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#F4F0E6]/55">Policy</dt>
-                  <dd className="font-mono text-xs text-[#F4F0E6]/85">1/tx · 5/24h · Transfer only</dd>
+                  <dd className="font-mono text-xs text-[#F4F0E6]/85">
+                    1/tx · 5/24h · Transfer only
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#F4F0E6]/55">Contract</dt>
                   <dd className="flex items-center gap-1.5">
+                    <ExpandableAddress
+                      address={
+                        supplierCell?.accountAddress ||
+                        "CDFSDKZUGQJNRYOXYJZ5ZF3XE62OTIAHHFTWLLY4ASUEFULZJIQ726SM"
+                      }
+                      dark
+                    />
                     <a
                       href={
                         supplierCell?.accountExplorerUrl ||
@@ -1197,32 +1439,11 @@ export default function MandateHomePage() {
                       }
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-mono text-xs text-[#F4F0E6] hover:underline"
+                      aria-label="Open Cell A on Stellar Expert"
+                      className="text-[#F4F0E6]/60 hover:text-[#F4F0E6]"
                     >
-                      {shortAddr(
-                        supplierCell?.accountAddress ||
-                          "CDFSDKZUGQJNRYOXYJZ5ZF3XE62OTIAHHFTWLLY4ASUEFULZJIQ726SM"
-                      )}
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </a>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyAddr(
-                          "cell-a",
-                          supplierCell?.accountAddress ||
-                            "CDFSDKZUGQJNRYOXYJZ5ZF3XE62OTIAHHFTWLLY4ASUEFULZJIQ726SM"
-                        )
-                      }
-                      aria-label="Copy Cell A address"
-                      className="text-[#F4F0E6]/55 hover:text-[#F4F0E6]"
-                    >
-                      {copiedKey === "cell-a" ? (
-                        <Check className="h-3.5 w-3.5 text-[#137A4A]" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -1232,22 +1453,38 @@ export default function MandateHomePage() {
               </dl>
             </div>
 
-            {/* Boundary Wall Between Cells */}
+            {/* Crossed Operator Routes Boundary */}
             <div className="flex flex-col items-center justify-center gap-3 border border-dashed border-[#F4F0E6]/25 bg-[#0B0E14] px-4 py-6 text-center lg:col-span-3">
+              <svg viewBox="0 0 140 54" fill="none" className="h-[54px] w-[140px]">
+                <path
+                  d="M4 14 H56"
+                  stroke="#C7352B"
+                  strokeWidth="1.8"
+                  className={cellsSection.visible ? "animate-route-draw" : ""}
+                />
+                <path d="M62 8 V20 M67 8 V20" stroke="#C7352B" strokeWidth="1.8" />
+                <path
+                  d="M136 40 H84"
+                  stroke="#C7352B"
+                  strokeWidth="1.8"
+                  className={cellsSection.visible ? "animate-route-draw" : ""}
+                />
+                <path d="M73 34 V46 M78 34 V46" stroke="#C7352B" strokeWidth="1.8" />
+              </svg>
               <div className="flex items-center gap-2 text-xs text-[#F4F0E6]/80">
-                <X className="h-4 w-4 text-[#C7352B]" />
-                <span>Operator A → Cell B</span>
+                <X className="h-3.5 w-3.5 text-[#C7352B]" />
+                <span>Operator A ✕ Cell B · Operator B ✕ Cell A</span>
               </div>
-              <div className="flex items-center gap-2 text-xs text-[#F4F0E6]/80">
-                <X className="h-4 w-4 text-[#C7352B]" />
-                <span>Operator B → Cell A</span>
-              </div>
-              <span className="mt-1 border border-[#C7352B] bg-[#C7352B]/10 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-[#F4F0E6]">
+              <span
+                className={`border border-[#C7352B] bg-[#C7352B]/15 px-2.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.1em] text-[#F4F0E6] ${
+                  cellsSection.visible ? "animate-stamp-blocked" : ""
+                }`}
+              >
                 BLOCKED · #3016
               </span>
             </div>
 
-            {/* Chamber B: Contractor Payroll */}
+            {/* Chamber B */}
             <div className="border-2 border-[#F4F0E6]/25 bg-[#10141D] p-6 lg:col-span-4">
               <div className="flex items-baseline justify-between border-b border-[#F4F0E6]/15 pb-3">
                 <div>
@@ -1256,9 +1493,11 @@ export default function MandateHomePage() {
                   </div>
                   <h3 className="font-display mt-1 text-2xl text-[#F4F0E6]">Contractor Payroll</h3>
                 </div>
-                <div className="font-mono text-lg text-[#F4F0E6]">
-                  {payrollCell?.balanceUsdc || "249.50"} Mock USDC
-                </div>
+                <AnimatedBalance
+                  value={payrollBalNum}
+                  trigger={cellsSection.visible}
+                  className="font-mono text-base text-[#F4F0E6]"
+                />
               </div>
               <dl className="mt-4 space-y-2.5 text-sm">
                 <div className="flex justify-between gap-2">
@@ -1271,11 +1510,20 @@ export default function MandateHomePage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#F4F0E6]/55">Policy</dt>
-                  <dd className="font-mono text-xs text-[#F4F0E6]/85">1/tx · 5/24h · Transfer only</dd>
+                  <dd className="font-mono text-xs text-[#F4F0E6]/85">
+                    1/tx · 5/24h · Transfer only
+                  </dd>
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-[#F4F0E6]/55">Contract</dt>
                   <dd className="flex items-center gap-1.5">
+                    <ExpandableAddress
+                      address={
+                        payrollCell?.accountAddress ||
+                        "CABBAQ5QDJ7MOKJFXF3FC4CALC3YLBL7LNQDLGU73424P5MKLQX5UFVB"
+                      }
+                      dark
+                    />
                     <a
                       href={
                         payrollCell?.accountExplorerUrl ||
@@ -1283,32 +1531,11 @@ export default function MandateHomePage() {
                       }
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 font-mono text-xs text-[#F4F0E6] hover:underline"
+                      aria-label="Open Cell B on Stellar Expert"
+                      className="text-[#F4F0E6]/60 hover:text-[#F4F0E6]"
                     >
-                      {shortAddr(
-                        payrollCell?.accountAddress ||
-                          "CABBAQ5QDJ7MOKJFXF3FC4CALC3YLBL7LNQDLGU73424P5MKLQX5UFVB"
-                      )}
                       <ArrowUpRight className="h-3.5 w-3.5" />
                     </a>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyAddr(
-                          "cell-b",
-                          payrollCell?.accountAddress ||
-                            "CABBAQ5QDJ7MOKJFXF3FC4CALC3YLBL7LNQDLGU73424P5MKLQX5UFVB"
-                        )
-                      }
-                      aria-label="Copy Cell B address"
-                      className="text-[#F4F0E6]/55 hover:text-[#F4F0E6]"
-                    >
-                      {copiedKey === "cell-b" ? (
-                        <Check className="h-3.5 w-3.5 text-[#137A4A]" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
                   </dd>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -1321,9 +1548,10 @@ export default function MandateHomePage() {
         </div>
       </section>
 
-      {/* 5. How It Works — Five Clauses in One Horizontal Ledger */}
+      {/* 5. How It Works — Five Clauses + Connecting Ledger Line */}
       <section
         id="how-it-works"
+        ref={howSection.ref}
         className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-14 sm:px-8"
       >
         <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#8C651B]">
@@ -1333,10 +1561,29 @@ export default function MandateHomePage() {
           Five clauses enforced before settlement.
         </h2>
 
-        <div className="mt-8 grid grid-cols-1 divide-y divide-[#10131A]/15 border-y border-[#10131A]/20 md:grid-cols-5 md:divide-x md:divide-y-0">
-          {HOW_CLAUSES.map((clause) => (
-            <div key={clause.num} className="py-6 md:px-5 md:first:pl-0 md:last:pr-0">
-              <div className="font-mono text-xs font-medium uppercase tracking-[0.12em] text-[#8C651B]">
+        {/* Connecting ledger line that draws from Commit to Receipt */}
+        <div className="mt-8 h-[2px] w-full bg-[#10131A]/10">
+          <div
+            className={`h-full bg-[#2447F9] ${
+              howSection.visible ? "animate-ledger-line" : "scale-x-0"
+            }`}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-[#10131A]/15 border-b border-[#10131A]/20 md:grid-cols-5 md:divide-x md:divide-y-0">
+          {HOW_CLAUSES.map((clause, i) => (
+            <div
+              key={clause.num}
+              style={{ transitionDelay: `${i * 70}ms` }}
+              className={`reveal-section py-6 md:px-5 md:first:pl-0 md:last:pr-0 ${
+                howSection.visible ? "is-visible" : ""
+              }`}
+            >
+              <div
+                className={`font-mono text-xs font-medium uppercase tracking-[0.12em] transition-colors duration-300 ${
+                  howSection.visible ? "text-[#2447F9]" : "text-[#8C651B]"
+                }`}
+              >
                 {clause.num} {clause.title}
               </div>
               <p className="mt-3 text-sm leading-relaxed text-[#10131A]/80">{clause.body}</p>
@@ -1345,42 +1592,83 @@ export default function MandateHomePage() {
         </div>
       </section>
 
-      {/* 6. Evidence Receipts */}
+      {/* 6. Evidence Receipts + Copy Submission Proof */}
       <section
         id="evidence"
+        ref={evidenceSection.ref}
         className="mx-auto max-w-[1280px] border-b border-[#10131A]/15 px-4 py-14 sm:px-8"
       >
-        <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#8C651B]">
-          EVIDENCE RECEIPTS
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <div className="font-mono text-xs uppercase tracking-[0.14em] text-[#8C651B]">
+              EVIDENCE RECEIPTS
+            </div>
+            <h2 className="font-display mt-2 text-4xl font-medium tracking-tight text-[#10131A] sm:text-5xl">
+              Proof, not promises.
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => copyText("submission-proof", SUBMISSION_PROOF_BUNDLE)}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-[2px] border border-[#10131A] bg-[#FAF7F0] px-4 text-xs font-medium text-[#10131A] transition-colors duration-150 hover:bg-[#10131A] hover:text-[#F4F0E6]"
+          >
+            {copiedKey === "submission-proof" ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-[#137A4A]" />
+                <span>Copied submission proof</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy submission proof</span>
+              </>
+            )}
+          </button>
         </div>
-        <h2 className="font-display mt-2 text-4xl font-medium tracking-tight text-[#10131A] sm:text-5xl">
-          Proof, not promises.
-        </h2>
+
         <p className="mt-3 max-w-2xl text-sm text-[#10131A]/70">
           Preflight rejections carry no settled transaction hash because Soroban rejects the
           authorization during simulation before submission, ensuring funds never move.
         </p>
 
         <div className="mt-6 divide-y divide-[#10131A]/15 border-y border-[#10131A]/20">
-          {EVIDENCE_RECEIPTS.map((row) => (
+          {EVIDENCE_RECEIPTS.map((row, idx) => (
             <div
               key={row.event}
-              className="grid grid-cols-1 gap-2 py-4 text-sm md:grid-cols-12 md:items-center md:gap-4"
+              style={{ transitionDelay: `${idx * 50}ms` }}
+              className={`reveal-section grid grid-cols-1 gap-2 py-4 text-sm md:grid-cols-12 md:items-center md:gap-4 ${
+                evidenceSection.visible ? "is-visible" : ""
+              }`}
             >
               <div className="font-medium text-[#10131A] md:col-span-3">{row.event}</div>
               <div className="font-mono text-sm text-[#10131A] md:col-span-2">{row.amount}</div>
               <div className="text-[#10131A]/75 md:col-span-5">{row.detail}</div>
-              <div className="md:col-span-2 md:text-right">
+              <div className="flex items-center gap-2 md:col-span-2 md:justify-end">
                 {row.hash ? (
-                  <a
-                    href={`https://stellar.expert/explorer/testnet/tx/${row.hash}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-mono text-xs text-[#2447F9] hover:underline"
-                  >
-                    <span>{shortAddr(row.hash)}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </a>
+                  <>
+                    <a
+                      href={`https://stellar.expert/explorer/testnet/tx/${row.hash}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="link-draw inline-flex items-center gap-1 font-mono text-xs text-[#2447F9]"
+                    >
+                      <span>{shortAddr(row.hash)}</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => copyText(`ev-${idx}`, row.hash!)}
+                      aria-label={`Copy ${row.event} hash`}
+                      className="inline-flex items-center gap-0.5 text-xs text-[#10131A]/50 hover:text-[#10131A]"
+                    >
+                      {copiedKey === `ev-${idx}` ? (
+                        <span className="text-[11px] font-medium text-[#137A4A]">Copied</span>
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </>
                 ) : (
                   <span className="font-mono text-xs text-[#10131A]/55">
                     Preflight rejection
@@ -1453,7 +1741,7 @@ export default function MandateHomePage() {
               <button
                 type="button"
                 onClick={() => setOwnerOpen((v) => !v)}
-                className="min-h-[44px] rounded-[2px] border border-[#10131A] px-4 text-xs font-medium text-[#10131A] transition-colors hover:bg-[#10131A] hover:text-[#F4F0E6]"
+                className="min-h-[44px] rounded-[2px] border border-[#10131A] px-4 text-xs font-medium text-[#10131A] transition-colors duration-150 hover:bg-[#10131A] hover:text-[#F4F0E6]"
               >
                 Unlock owner controls
               </button>
@@ -1509,7 +1797,7 @@ export default function MandateHomePage() {
                 type="button"
                 disabled={!payoutAvailable || busyId !== null}
                 onClick={() => void callOwnerAction("revoke", { role: "agent" })}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-[2px] border border-[#C7352B] px-4 text-sm font-medium text-[#C7352B] hover:bg-[#C7352B] hover:text-white disabled:opacity-45"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-[2px] border border-[#C7352B] px-4 text-sm font-medium text-[#C7352B] transition-colors duration-150 hover:bg-[#C7352B] hover:text-white disabled:opacity-45"
               >
                 <Power className="h-4 w-4" />
                 <span>Kill switch</span>
@@ -1548,17 +1836,17 @@ export default function MandateHomePage() {
 
         <div className="mt-10 flex flex-col justify-between gap-4 border-t border-[#10131A]/15 pt-6 text-sm sm:flex-row sm:items-center">
           <div className="flex flex-wrap items-center gap-6 text-[#10131A]">
-            <a href="#live-proof" className="hover:underline">
+            <a href="#live-proof" className="link-draw">
               Live Proof
             </a>
-            <Link href="/passport" className="hover:underline">
+            <Link href="/passport" className="link-draw">
               Treasury Cells
             </Link>
             <a
               href="https://github.com/Chima30/mandate"
               target="_blank"
               rel="noreferrer"
-              className="hover:underline"
+              className="link-draw"
             >
               GitHub
             </a>
@@ -1566,7 +1854,7 @@ export default function MandateHomePage() {
               href="https://stellar.expert/explorer/testnet/contract/CBHS44KEM5W3Y6UTIM4JEHJJ6XHYXPELYHJCKOO2SLGWCN3D5EFNDFYD"
               target="_blank"
               rel="noreferrer"
-              className="hover:underline"
+              className="link-draw"
             >
               Stellar Expert contracts
             </a>
@@ -1574,7 +1862,7 @@ export default function MandateHomePage() {
               href="https://github.com/Chima30/mandate/blob/main/SUBMISSION.md"
               target="_blank"
               rel="noreferrer"
-              className="hover:underline"
+              className="link-draw"
             >
               Submission
             </a>

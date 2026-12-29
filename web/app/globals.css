@@ -27,6 +27,12 @@ html {
   color: #10131A;
 }
 
+/* Visible cobalt keyboard focus rings */
+:focus-visible {
+  outline: 2px solid #2447F9;
+  outline-offset: 2px;
+}
+
 .font-display {
   font-family: var(--font-display);
   font-optical-sizing: auto;
@@ -36,10 +42,6 @@ html {
   background-color: #FAF7F0;
   border: 1px solid #10131A;
   box-shadow: 6px 6px 0 0 #10131A;
-}
-
-.ledger-hairline {
-  border-color: rgba(16, 19, 26, 0.14);
 }
 
 .stamp-settled {
@@ -60,42 +62,252 @@ html {
   background-color: rgba(185, 138, 47, 0.08);
 }
 
+/* Hero entrance (< 900ms total, never blocks interaction) */
+@keyframes headlineUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes instrumentPlace {
+  from {
+    opacity: 0;
+    transform: translateY(12px) translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateX(0);
+  }
+}
+
+@keyframes sealPress {
+  0% {
+    opacity: 0;
+    transform: scale(1.12) rotate(-4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-1deg);
+  }
+}
+
 @keyframes routeDraw {
   from {
-    stroke-dashoffset: 180;
+    stroke-dashoffset: 220;
   }
   to {
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes stampLand {
+@keyframes stampSettledLand {
   0% {
     opacity: 0;
-    transform: scale(1.06);
+    transform: scale(1.08) rotate(-3deg);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: scale(1) rotate(-1.5deg);
   }
 }
 
+@keyframes stampBlockedLand {
+  0% {
+    opacity: 0;
+    transform: scale(1.16) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0.5deg);
+  }
+}
+
+@keyframes ledgerInsert {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes clauseFlashRed {
+  0% {
+    background-color: rgba(199, 53, 43, 0.18);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes ledgerLineDraw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes statusCheckPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.animate-headline-1 {
+  animation: headlineUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-headline-2 {
+  animation: headlineUp 360ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.animate-instrument-place {
+  animation: instrumentPlace 420ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+.animate-seal-press {
+  animation: sealPress 220ms cubic-bezier(0.22, 1, 0.36, 1) 460ms both;
+}
+
 .animate-route-draw {
-  stroke-dasharray: 180;
-  animation: routeDraw 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  stroke-dasharray: 220;
+  animation: routeDraw 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.animate-stamp-land {
-  animation: stampLand 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.animate-route-initial {
+  stroke-dasharray: 220;
+  animation: routeDraw 620ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
 }
 
+.animate-stamp-settled {
+  animation: stampSettledLand 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-stamp-blocked {
+  animation: stampBlockedLand 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ledger-insert {
+  animation: ledgerInsert 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-clause-flash-red {
+  animation: clauseFlashRed 420ms ease-out forwards;
+}
+
+.animate-ledger-line {
+  transform-origin: left center;
+  animation: ledgerLineDraw 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-status-pulse {
+  animation: statusCheckPulse 900ms ease-in-out infinite;
+}
+
+/* Explorer & secondary link underline draw (150ms) */
+.link-draw {
+  position: relative;
+}
+.link-draw::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  height: 1.5px;
+  width: 100%;
+  background-color: currentColor;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.link-draw:hover::after,
+.link-draw:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* Ledger skeleton line (never grey dashboard blocks) */
+.skeleton-ledger-line {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(16, 19, 26, 0.08) 0%,
+    rgba(16, 19, 26, 0.28) 50%,
+    rgba(16, 19, 26, 0.08) 100%
+  );
+  background-size: 200% 100%;
+}
+
+/* Scroll reveal (450ms max, restrained opacity + translate only) */
+.reveal-section {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  .animate-headline-1,
+  .animate-headline-2,
+  .animate-instrument-place,
+  .animate-seal-press,
   .animate-route-draw,
-  .animate-stamp-land {
-    animation: none;
-    stroke-dashoffset: 0;
+  .animate-route-initial,
+  .animate-stamp-settled,
+  .animate-stamp-blocked,
+  .animate-ledger-insert,
+  .animate-clause-flash-red,
+  .animate-ledger-line,
+  .animate-status-pulse {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .reveal-section {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .link-draw::after {
+    transition: none !important;
+  }
+}
+
+/* Clean print stylesheet for evidence receipts & mandate instrument */
+@media print {
+  header,
+  button,
+  nav,
+  footer {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .mandate-instrument {
+    box-shadow: none !important;
+    border: 1px solid #000000 !important;
+    break-inside: avoid;
   }
 }
