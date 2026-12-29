@@ -14,6 +14,7 @@
     "dev": "npm --workspace=web run dev",
     "build:web": "npm --workspace=web run build",
     "typecheck": "npm --workspace=agent run typecheck && npm --workspace=web run typecheck",
-    "test:security": "node --test web/tests/security.test.mjs"
+    "test:security": "node --test web/tests/security.test.mjs",
+    "test:evidence": "node web/tests/evidence-audit.mjs"
   }
 }
